@@ -2,15 +2,817 @@
 <html lang="sv">
 <head>
     <meta charset="UTF-8">
-    <title>Min 3D-Modell</title>
-    <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.4.0/model-viewer.min.js"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Genesis Archive // V.39.0</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
     <style>
-        body { margin: 0; background-color: #222; display: flex; justify-content: center; height: 100vh; align-items: center; }
-        /* Anger storleken på fönstret där 3D-modellen visas */
-        model-viewer { width: 100%; height: 100%; max-width: 800px; }
+        /* CSS Animations to replace Framer Motion */
+        .fade-slide {
+            opacity: 0;
+            transform: translateY(40px);
+            transition: opacity 0.5s ease-out, transform 0.5s ease-out;
+        }
+        .fade-slide.active {
+            opacity: 1;
+            transform: translateY(0);
+        }
+        
+        .modal-overlay {
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s ease-out;
+        }
+        .modal-overlay.active {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .modal-content {
+            transform: scale(0.8);
+            transition: transform 0.3s ease-out;
+        }
+        .modal-overlay.active .modal-content {
+            transform: scale(1);
+        }
+
+        .animate-spin-slow {
+            animation: spin 8s linear infinite;
+        }
+
+        /* Hide scrollbar for a cleaner look if desired */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #020617; }
+        ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #334155; }
     </style>
 </head>
-<body>
-    <model-viewer src="min_modell.glb" alt="En 3D-modell" auto-rotate camera-controls></model-viewer>
+<body class="min-h-screen bg-slate-950 text-slate-100 font-sans selection:bg-amber-500/30 overflow-x-hidden relative">
+
+    <!-- Background Stars -->
+    <div id="stars-container" class="fixed inset-0 pointer-events-none z-0"></div>
+
+    <!-- Enlarged Media Modal -->
+    <div id="media-modal" class="fixed inset-0 z-[400] flex items-center justify-center p-4 bg-black/95 backdrop-blur-xl modal-overlay" onclick="closeMediaModal()">
+        <div class="relative max-w-7xl w-full h-full flex items-center justify-center modal-content" onclick="event.stopPropagation()">
+            <button class="absolute top-4 right-4 p-3 bg-white/10 rounded-full text-white z-50 hover:bg-white/20 transition-colors" onclick="closeMediaModal()">
+                <i data-lucide="x"></i>
+            </button>
+            <div id="media-modal-content"></div>
+        </div>
+    </div>
+
+    <!-- Monster Modal -->
+    <div id="monster-modal" class="fixed inset-0 z-[350] flex items-center justify-center p-4 md:p-6 bg-black/90 backdrop-blur-md modal-overlay" onclick="closeMonsterModal()">
+        <div id="monster-modal-card" class="relative w-full max-w-5xl bg-slate-950 border-2 rounded-[3rem] shadow-[0_30px_60px_rgba(0,0,0,0.8)] flex flex-col md:flex-row overflow-hidden max-h-[90vh] overflow-y-auto modal-content" onclick="event.stopPropagation()">
+            <!-- Content gets injected here -->
+        </div>
+    </div>
+
+    <!-- Navbar -->
+    <nav class="fixed top-0 w-full p-4 flex justify-between items-center z-[250] bg-slate-950/40 backdrop-blur-md border-b border-white/5 px-8">
+        <span class="text-amber-500 font-black text-[12px] tracking-[0.4em] flex items-center gap-2 uppercase">
+            <i data-lucide="globe" class="w-4 h-4"></i> Genesis Archive
+        </span>
+        <div class="text-white/20 font-black text-[8px] tracking-[0.5em] uppercase">V.39.0 OMEGA COMPLETION</div>
+    </nav>
+
+    <main class="relative z-10 pt-24">
+        <!-- Header/Clusters -->
+        <div class="w-full max-w-[1400px] mx-auto px-4 mb-16 flex flex-col md:flex-row items-center justify-between gap-12 mt-4 md:mt-12">
+            <!-- Left cluster -->
+            <div class="flex-1 flex justify-center md:justify-end cursor-pointer group" onclick="lockView('fire', 'genie')">
+                <div class="relative w-48 h-64">
+                    <div class="absolute top-0 left-0 w-32 h-48 bg-slate-900 border border-slate-700 rounded-xl transform -rotate-12 group-hover:-translate-x-4 transition-all shadow-xl z-10 overflow-hidden">
+                        <img src="https://i.imgur.com/lFQ4Ymy.png" class="w-full h-full object-cover opacity-60" />
+                    </div>
+                    <div class="absolute top-4 left-12 w-32 h-48 bg-slate-800 border border-amber-500/40 rounded-xl transform rotate-6 shadow-2xl z-20 group-hover:translate-x-4 transition-all flex flex-col items-center justify-center">
+                        <i data-lucide="book-open" class="text-amber-500 mb-2 w-8 h-8"></i>
+                        <span class="text-[8px] font-black text-amber-500 uppercase tracking-widest">Guda-Sagor</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Center Logo & Gender Toggle -->
+            <div class="flex flex-col items-center shrink-0">
+                <img src="https://i.imgur.com/LWUX1Zc.png" class="w-full max-w-[280px] md:max-w-md mb-6 drop-shadow-[0_0_20px_rgba(245,158,11,0.2)]" />
+                <div class="flex items-center gap-6 bg-black/40 backdrop-blur-md px-6 py-2 rounded-full border border-white/5 shadow-2xl">
+                    <button id="btn-male" onclick="setGender('male')" class="text-[11px] font-black tracking-[0.3em] text-amber-500">MALE</button>
+                    <div class="w-1 h-1 rounded-full bg-white/10"></div>
+                    <button id="btn-female" onclick="setGender('female')" class="text-[11px] font-black tracking-[0.3em] text-slate-500 hover:text-slate-300">FEMALE</button>
+                </div>
+            </div>
+
+            <!-- Right cluster -->
+            <div class="flex-1 flex justify-center md:justify-start cursor-pointer group" onclick="lockView('nature', 'planet')">
+                <div class="relative w-56 h-48">
+                    <div class="absolute top-0 left-0 w-48 h-32 bg-slate-950 border border-emerald-500/40 rounded-xl shadow-[0_20px_40px_rgba(0,0,0,0.8)] z-20 group-hover:-translate-y-4 transition-all overflow-hidden relative">
+                        <img src="https://i.imgur.com/k6hZVnB.jpg" class="absolute inset-0 w-full h-full object-cover opacity-60"/>
+                        <div class="absolute inset-0 flex items-center justify-center">
+                            <i data-lucide="globe" class="text-emerald-400 w-8 h-8"></i>
+                        </div>
+                    </div>
+                    <div class="absolute top-8 left-8 w-40 h-24 bg-slate-900 border border-slate-700 rounded-xl transform rotate-12 shadow-xl z-10 overflow-hidden">
+                        <img src="https://i.imgur.com/XQr4NW1.jpg" class="w-full h-full object-cover opacity-40"/>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Planet/Hero Grid -->
+        <section class="container mx-auto px-4 max-w-[1400px] mb-12">
+            <div id="hero-grid" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 lg:gap-8 max-w-[1300px] mx-auto">
+                <!-- Grid items injected by JS -->
+            </div>
+        </section>
+
+        <!-- Dynamic Area -->
+        <section id="infoRef" class="pb-24 container mx-auto px-4">
+            <div id="dynamic-area" class="fade-slide hidden w-full max-w-[1300px] mx-auto bg-slate-900/50 rounded-[4rem] border border-white/10 p-8 md:p-12 shadow-4xl relative overflow-hidden backdrop-blur-3xl min-h-[700px]">
+               <!-- Dynamic content injected by JS -->
+            </div>
+        </section>
+    </main>
+
+    <footer class="py-20 text-center opacity-30 mt-24 border-t border-white/5 bg-black/40">
+        <i data-lucide="file-badge" class="mx-auto text-white/20 mb-4 w-8 h-8"></i>
+        <p class="text-[10px] font-black uppercase tracking-[0.5em] mb-2">Sector Omega Archive // v39.0</p>
+    </footer>
+
+    <!-- LOGIC & DATA -->
+    <script>
+        // ==========================================================
+        // 🌌 DATABASE: THE COMPLETE OMEGA CHRONICLES (V.39.0)
+        // ==========================================================
+        const GENIE_DATA = [
+          {
+            id: 'fire',
+            name: { male: 'Ignis-Rex (Kejsaren)', female: 'Solara-Zhar (Solspridaren)' },
+            engName: { male: 'Ignis-Rex (The Emperor)', female: 'Solara-Zhar (The Sunbringer)' },
+            element: 'Magma-Prima',
+            lampImg: 'https://i.imgur.com/l3R74Gx.png',
+            age: { male: '7 482', female: '7 100' },
+            bio: {
+              male: 'Smidd i kärnan av en döende sol. Han har sett hela solsystem tändas och slockna. Väktare av de vulkaniska smedjorna.',
+              female: 'En manifestation av solens första strålar på Pyrotis. Hon kanaliserar ren stjärnenergi för att hela och skydda sitt folk.'
+            },
+            color: '#ef4444',
+            planetName: 'PYROTIS',
+            planetImg: 'https://i.imgur.com/ICzkc0Q.png',
+            characterBg: "https://i.imgur.com/NtLuPdD.jpeg", 
+            heroStrike: 'Inferno Nova',
+            strikeDesc: 'En flammande explosion som sveper över slagfältet.',
+            heroImages: { male: 'https://i.imgur.com/c95RUFB.png', female: 'https://i.imgur.com/Qpw0rtG.png' },
+            heroFullImages: { male: 'https://i.imgur.com/0xdcJ1b.png', female: 'https://i.imgur.com/xGv9rwM.png' }, 
+            nameImage: { male: 'https://i.imgur.com/2WiZbLx.png', female: 'https://i.imgur.com/1hPsn4b.png' },
+            battleImage: { male: 'https://i.imgur.com/klkTZzx.jpeg', female: 'https://i.imgur.com/pqNxT3A.jpeg' }, 
+            battleVideo: { male: 'https://i.imgur.com/uNRhqF7.mp4', female: 'https://i.imgur.com/bUnPDET.mp4' },
+            heroStory: {
+              male: {
+                title: "Kejsarens Sista Låga",
+                chapters: [
+                  { phase: "Härskarskapet", text: "I gudarikets absoluta centrum satt Ignis-Rex på en tron av vitglödgad magma. Han var inte bara eld; han var ordningen i elden, den stadiga värmen som höll universum vid liv. Han levde i ett palats av flytande guld tillsammans med sin dotter, en liten gnista vid namn Ignia, vars skratt sades kunna få våldsamma vulkanutbrott att tystna i vördnad.", img: "https://i.imgur.com/YwTlQEZ.jpeg", video: "https://i.imgur.com/lcG43Gj.mp4" },
+                  { phase: "Utmaningen", text: "Under eoner var deras tillvaro präglad av harmoni, men friden bröts när Ignis-Rex blev utmanad av Vulcanus-Zhar. Vulcanus var en yngre, ärelysten gud som föraktade kejsarens tålamod och hävdade att elden blivit svag och tam under kejsarens styre. Enligt gudarnas uråldriga lagar kunde utmaningen inte nekas.", img: "https://i.imgur.com/G3cbd0n.jpeg", video: "https://i.imgur.com/bvGJtU6.mp4" },
+                  { phase: "Arenan", text: "De möttes i Obsidianens Colosseum – en arena omgiven av ett evigt mörker där endast gudarnas egen glöd lyste upp marken. Kampen blev en prövning av uthållighet och vilja som varade i sex hela dygn. Ignis-Rex kämpade med en faderlig styrka och en disciplin som tycktes oövervinnerlig, men i det sista avgörande ögonblicket använde Vulcanus ett förbjudet vapen: en skugga av tvivel som han planterade i kejsarens sinne.", img: "https://i.imgur.com/lsyVRXG.jpeg", video: "https://i.imgur.com/tS00yxG.mp4" },
+                  { phase: "Farvälet", text: "När slaget var förlorat dömdes han till evig förvisning. Innan de gyllene kedjorna drog in honom i lampan och slet honom bort från gudariket, såg han sin dotter en sista gång. Hans röst ekade genom den krossade arenan som en sista ed: \"Håll din lampa tänd, lilla gnista. Jag ska hitta vägen tillbaka till dig genom universums mörker.\"", img: "https://i.imgur.com/mwBXDEX.jpeg", video: "https://i.imgur.com/ppVf3wN.mp4" }
+                ]
+              },
+              female: {
+                title: "Solspridarens Skugga",
+                chapters: [
+                  { phase: "Härskarskapet", text: "Solara-Zhar var gudarikets stolthet, den som styrde över solstormarna och såg till att ljuset nådde universums allra mörkaste hörn. Hon var känd för sin outtröttliga disciplin och sin unika förmåga att skingra varje antydan till skugga, en symbol för hopp för alla varelser.", img: "https://i.imgur.com/bHJGknI.jpeg", video: "https://i.imgur.com/87BQc3Z.mp4" },
+                  { phase: "Utmaningen", text: "Hennes största utmaning kom inte från en yttre fiende, utan från hennes egen spegelbild – en manifestation av den djupa ensamhet som kom av att alltid vara den som bär ljuset åt andra. Skuggan hånade henne och påstod att Solara innerst inne var livrädd för sitt eget mörker.", img: "https://i.imgur.com/O2DZGPF.jpeg", video: "https://i.imgur.com/Y8joxL7.mp4" },
+                  { phase: "Arenan", text: "De möttes för att göra upp i Solringen, en arena placerad farligt nära kanten av en kollapsande stjärna. Solara kämpade med en briljans som var så stark att den förblindade åskådarna, men skuggan kände till hennes innersta hemlighet: en längtan efter stillhet och vila efter tusentals år av tjänst. Genom att locka henne med löftet om en evig, kravlös tystnad lyckades utmanaren få hennes ljus att dimmas för ett ögonblick.", img: "https://i.imgur.com/pYrnwgW.jpeg", video: "https://i.imgur.com/bDpfAdh.mp4" },
+                  { phase: "Farvälet", text: "När domen föll och Solara-Zhar kastades ut ur gudariket, förvandlades hennes stolta gyllene krona till det tunga järnskal som nu pryder hennes lampa. Hennes sista tår föll ner genom atmosfären och blev till en ensam, vandrande stjärna i universum.", img: "https://i.imgur.com/Z3UhSRV.jpeg", video: "https://i.imgur.com/tWWN9cr.mp4" }
+                ]
+              }
+            },
+            squad: [
+              { id: 'F01', name: 'Obsidian-Kungen', info: 'Legendary. Tung närstridskrigare.', desc: 'Obsidian-Kungen är född ur planetens allra djupaste kärna. Hans kropp är gjord av osårbar vulkanisk glas och inuti pulserar ren magma. När han rör sig darrar marken, och där han sätter sina fötter förvandlas stenen till flytande eld.', abilityName: 'Eldstorm', abilityDesc: 'När Obsidian-Kungen slår sina nävar i marken skapas en chockvåg av eld som skadar alla fiender på spelplanen och lämnar dem med statusen "Brinnande" i 3 rundor.', synergy: 'Om din hjälte är en Eld-ande, kan Obsidian-Kungen absorbera alla fientliga eld-attacker för att hela sig själv istället för att ta skada.', img: 'https://i.imgur.com/lFQ4Ymy.png', actionImg: 'https://i.imgur.com/n5nX9yz.jpeg' },
+              { id: 'F02', name: 'Magma-Fenix', info: 'Epic. Återuppståndelse.', desc: 'Magma-Fenixen är en uråldrig myt på planeten Magma-Prima. Hon flyger högt över slagfältet och badar fienderna i ett regn av eld, innan hon sveper ner för att skydda sina allierade.', abilityName: 'Ur askan', abilityDesc: 'Första gången Magma-Fenixens hälsa når noll dör hon inte. Hon blir en hög aska. Om fienden inte förstör askan inom en runda, återuppstår Fenixen med full hälsa och en explosion.', synergy: 'Avger "Värmande Aura" som automatiskt läker alla allierade enheter lite grann vid slutet av varje runda.', img: 'https://i.imgur.com/ElndjMY.png', actionImg: 'https://i.imgur.com/FTVZzWZ.jpeg' },
+              { id: 'F03', name: 'Flambest-ryttaren', info: 'Epic. Snabb-anfallare.', desc: 'Flambest-ryttarna är eldens budbärare och Magma-Primas mest rörliga krigare. De rider på varelser som fötts i planetens hetaste lavagrottor och rör sig som en löpeld över slagfältet.', abilityName: 'Efterbränn', abilityDesc: 'När ryttaren rör sig över spelplanen lämnar han ett spår av flytande magma efter sig. Fiender som passerar dessa rutor tar skada vid varje drag.', synergy: 'Ökar ryttarens hastighet dramatiskt. Det gör att han kan utföra en attack och sedan dra sig tillbaka till en säker position under samma runda.', img: 'https://i.imgur.com/3LCUIm4.png', actionImg: 'https://i.imgur.com/p4YUGA7.jpeg' },
+              { id: 'F04', name: 'Aska-Änkan', info: 'Rare. Fäll-makare.', desc: 'En mardrömslik spindel bestående av tät, kvävande rök och glödande kol. Hon spinner sina nät av flytande eld-silke, osynliga tills fienden kliver rakt in i dem.', abilityName: 'Magma-Nät', abilityDesc: 'Spinner ett glödande nät över en valfri ruta på spelplanen. Enheter som kliver på rutan blir fastlåsta (2 rundor) och tar kontinuerlig eldskada.', synergy: 'Kan använda sina brinnande nät som portaler. Hon smälter ner i ett nät och dyker upp i ett annat på spelplanen.', img: 'https://i.imgur.com/durIhwu.png', actionImg: 'https://i.imgur.com/LYXHW3T.jpeg' },
+              { id: 'F05', name: 'Lava-Ormen', info: 'Rare. Lönnmördare.', desc: 'Djupt nere i de kokande lavasjöarna simmar Lava-Ormen obemärkt. Den väntar tålmodigt på vibrationer från ytan innan den plötsligt bryter fram ur magman.', abilityName: 'Magma-Bakhåll', abilityDesc: 'Kan attackera vilken fiende som helst och ignorera "Pansar" helt. Dyker sedan ner under ytan och kan inte skadas nästa runda.', synergy: 'Efterlämnar ett slukhål av bubblande magma där den dök upp. Fiender som kliver där tar direkt eldskada.', img: 'https://i.imgur.com/5gXFHrC.png', actionImg: 'https://i.imgur.com/MIotNrl.jpeg' },
+              { id: 'F06', name: 'Magma-Golem', info: 'Uncommon. Tung Frontlinje.', desc: 'Tröga och klumpiga, men varje steg får marken att skaka. Deras kroppar är tickande bomber av överhettad magma och instabil vulkanisk sten.', abilityName: 'Eruption', abilityDesc: 'När Golemen besegras exploderar den i en brutal tryckvåg som orsakar massiv eldskada på alla enheter på intilliggande rutor.', synergy: 'Du får välja i vilken riktning tryckvågen ska slungas, vilket skyddar dina egna trupper från explosionen.', img: 'https://i.imgur.com/hcfUrm3.png', actionImg: 'https://i.imgur.com/P62sqOc.jpeg' },
+              { id: 'F07', name: 'Eld-Salamander', info: 'Uncommon. Bakhålls-jägare.', desc: 'Mästare på att gömma sig i sprickor. De attackerar genom att skjuta ut sin eldtunga med en extrem hastighet som lämnar fienden desorienterad.', abilityName: 'Magma Lash', abilityDesc: 'Piskar fienden med brinnande tunga. Fienden blir "Antänd" och tar eldskada vid början av varje runda.', synergy: 'Kan byta färg till "Asksvart", vilket gör den osynlig (Stealth) för fienden på rutor med berg eller vulkaner.', img: 'https://i.imgur.com/5pb8sox.png', actionImg: 'https://i.imgur.com/szPUTf6.jpeg' },
+              { id: 'F08', name: 'Lava-Sköldpadda', info: 'Common. Defensiv mur.', desc: 'Dess enorma skal består av stelnad obsidian som tål extrema temperaturer. Den fungerar ofta som ett levande skydd för svagare enheter.', abilityName: 'Magma Shell', abilityDesc: 'När sköldpaddan attackeras i närstrid, sprutar kokande magma ut ur dess pansar och bränner angriparen.', synergy: 'Kan dra in sig helt i sitt skal ("Fortress Mode") för att absorbera 100% av all inkommande skada från ett håll.', img: 'https://i.imgur.com/nwJYXnl.png', actionImg: 'https://i.imgur.com/a1XcmwD.jpeg' },
+              { id: 'F09', name: 'Aska-vålnad', info: 'Common. Spanare.', desc: 'En varelse formad av askan från brända världar. Rör sig ljudlöst genom stridsfältet som en skugga.', abilityName: 'Skuggsteg', abilityDesc: 'Teleporterar bakom den svagaste fienden för en garanterad kritisk träff.', synergy: 'Får en sköld av sot som absorberar den absolut första attacken.', img: 'https://i.imgur.com/2u2kZMd.png', actionImg: 'https://i.imgur.com/UIifA4N.jpeg' },
+              { id: 'F10', name: 'Eld-Impen', info: 'Common. Grupp-attackerare.', desc: 'Små, hyperaktiva varelser som älskar att kasta klot av koncentrerad eld på allt som rör sig. Farligast i stora svärmar.', abilityName: 'Eld-jonglering', abilityDesc: 'Kastar tre små eldbollar i rad. Varje boll har chans att sprida elden till intilliggande fiendekort.', synergy: 'Du kan spela ut två Eld-impar till priset av en.', img: 'https://i.imgur.com/5n6XFHw.png', actionImg: 'https://i.imgur.com/d3a5hRh.jpeg' }
+            ],
+            fullStory: [
+              { phase: "Eldens Gyllene Era", text: "På Pyrotis fanns inget mörker. Himlen var en evig väv av guld och purpur, och floderna av flytande magma sjöng en varm, livskraftig sång. Här stod Ignis-Rex och Solara-Zhar på de svarta vulkaniska klipporna som gudar över ett brinnande paradis. Deras lampa lyste starkare än någon stjärna, och eld-varelserna dansade i de varma vindarna. Det var en tid av absolut styrka, där värme betydde liv och där inget slut verkade vara i sikte. Pyrotis var universums motor, en plats av evig energi och majestätisk glöd.", img: "https://i.imgur.com/BaC3hef.jpeg", video: "https://i.imgur.com/mhrqIcu.mp4" },
+              { phase: "Inferno-protokollet", text: "Men när Ω-förmörkelsen slet tag i himlen, blev elden galen. Det som förr var livgivande värme förvandlades till en destruktiv kraft utan motstycke. Markens vulkaner exploderade inte med lava, utan med ren, vitglödgad vrede. Massiva eld-tornador svepte över landskapet och smälte själva bergen. Ignis-Rex, pressad till sin yttersta gräns, klev fram och aktiverade sitt 'Inferno Burst'. Med ett vrål som skakade planetens kärna slog han nävarna i marken för att försöka tämja kaoset. Blixtar av vit eld mötte förmörkelsens mörker i en kamp som fick själva rymden att darra. Det var ögonblicket då kejsaren förstod att även den starkaste eld kan kvävas.", img: "https://i.imgur.com/TmgxmHd.jpeg", video: "https://i.imgur.com/1w0psqP.mp4" },
+              { phase: "Den Grå Askan", text: "När explosionerna tystnade och den sista eld-tornadon lagt sig, återstod bara tystnad. Men det var en kall, främmande tystnad. Lavan som en gång flödat som guld hade stelnat till vass, grå sten. Himlen var täckt av ett tjockt lager aska som svalde allt ljus. Där, mitt i ruinerna av sitt rike, stod Ignis-Rex kvar. Hans gyllene rustning var svedd och täckt av damm, och den stolta glöden i hans ögon hade falnat till en sorgsen efterglöd. Han blickade ut över en värld som blivit kall och livlös. Han hade förlorat sitt folk, sina floder av eld och sin tron. Men djupt inne i hans bröst, och i den antika lampan han fortfarande höll, fanns en sista gnista kvar. Det var hoppet om att elden en dag skulle tändas igen, på den sista planeten.", img: "https://i.imgur.com/UhLlGU4.jpeg", video: "https://i.imgur.com/yNX5xw4.mp4" }
+            ]
+          },
+          {
+            id: 'water',
+            name: { male: 'Abyssos (Djupets Herre)', female: 'Aquarys (Livets Ström)' },
+            engName: { male: 'Abyssos (The Lord of the Deep)', female: 'Aquarys (The Stream of Life)' },
+            element: 'Aquaris',
+            lampImg: 'https://i.imgur.com/gijQOZS.png',
+            age: { male: '9 200', female: '8 850' },
+            bio: {
+              male: 'Skapad i det krossande trycket i Abyssias djupaste raviner. Mästare på tålamod.',
+              female: 'Manifesterades ur daggkåporna under Abyssias första regnperiod. Bär det genetiska minnet av allt levande.'
+            },
+            color: '#3b82f6',
+            planetName: 'ABYSSIA',
+            planetImg: 'https://i.imgur.com/1zpMZZd.png',
+            characterBg: "https://i.imgur.com/i9cdBc7.jpeg",
+            heroStrike: 'Tidal Crush',
+            strikeDesc: 'Frammanar en tsunami som krossar fiendens försvar.',
+            heroImages: { male: 'https://i.imgur.com/RVnYZnA.png', female: 'https://i.imgur.com/5k0rCYN.png' },
+            heroFullImages: { male: 'https://i.imgur.com/jV0nl6Z.png', female: 'https://i.imgur.com/qYWGyoi.png' },
+            nameImage: { male: 'https://i.imgur.com/1bFbrd6.png', female: 'https://i.imgur.com/G6gRglI.png' },
+            battleImage: { male: 'https://i.imgur.com/wbfgCzT.jpeg', female: 'https://i.imgur.com/4phPCKq.jpeg' }, 
+            battleVideo: { male: 'https://i.imgur.com/ngaDGMN.mp4', female: 'https://i.imgur.com/p9no6pB.mp4' }, 
+            heroStory: {
+              male: {
+                title: "Djupets Herre",
+                chapters: [
+                  { phase: "Härskarskapet", text: "I Abyssias djupaste ravin, där inget solljus någonsin nått, regerade Abyssos från en tron av levande korall. Han var tystnaden personifierad. Han levde i ett palats av bioluminescent kristall tillsammans med sin familj, ett folk av andar som kommunicerade genom vibrationer i vattnet. Abyssos var känd som \"Den tålmodige\", en gud som kunde vänta i eoner på att en enda ström skulle vända.", img: "https://i.imgur.com/QP9CNqH.jpeg", video: "https://i.imgur.com/5tDKcJ8.mp4" },
+                  { phase: "Utmaningen", text: "Friden bröts av Triton-Kahn, en aggressiv gud över stormar och ytvatten. Triton föraktade Abyssos stillhet och kallade den för svaghet och stagnation. Han hävdade att vattnet behövde piskas upp till raser för att visa sin makt. Inför gudarådet kastade Triton sin trefork i ravinens botten och tvingade Abyssos att försvara djupets rätt till tystnad.", img: "https://i.imgur.com/5JIeLr3.jpeg", video: "https://i.imgur.com/PSJkuLZ.mp4" },
+                  { phase: "Arenan", text: "De möttes i Krossandets Ravin, en arena där vattentrycket var så massivt att det kunde mala planeter till damm. Striden var en kamp mellan stormens kaos och djupets tyngd. Abyssos höll stånd i sju dygn (en spegling av Bloms resa mot den sjunde nyktra årsdagen), orörlig som en klippa. Men Triton använde ett svekfullt vapen: \"Ytans brus\" – en kakofoni av ångest som bröt hans meditation.", img: "https://i.imgur.com/F0Wo2lq.jpeg", video: "https://i.imgur.com/ZoSwSNC.mp4" },
+                  { phase: "Farvälet", text: "När tystnaden bröts, brast även Abyssos försvar. Kedjor av krossande is drog honom mot snäckskalslampan. Innan han försvann in i fängelset, sände han en sista våg av värme till sitt folk, en telepatisk kram som lovade att lugnet skulle återvända. Hans röst var som ett avlägset dån i havet: \"Döm mig inte efter fallet, utan efter djupet jag bar. Jag väntar i mörkret tills världen behöver tystnad igen.\"", img: "https://i.imgur.com/ELxkVoD.jpeg", video: "https://i.imgur.com/aiukiQg.mp4" }
+                ]
+              },
+              female: {
+                title: "Livets Ström",
+                chapters: [
+                  { phase: "Härskarskapet", text: "Aquarys var gudarikets mest älskade ande. Hon var källan till allt liv på Abyssia, den som strömmade genom daggkåporna på de svävande öarna och gav näring till de minsta varelserna. Hon levde i ständig rörelse, glad och anpassningsbar, omgiven av sjungande vattenfall och en familj av små bubbel-andar som hon vårdade som sina egna barn.", img: "https://i.imgur.com/tobCWCT.jpeg", video: "https://i.imgur.com/KInsR5g.mp4" },
+                  { phase: "Utmaningen", text: "Hon blev utmanad av Stagnos, en gud som representerade det stillastående, giftiga vattnet i träsken. Stagnos påstod att Aquarys givmildhet var ett slöseri och att vatten bara har värde om det ägs och kontrolleras. Han krävde att hon skulle bevisa att hennes mjuka flöde kunde motstå hans kalla orörlighet.", img: "https://i.imgur.com/dz4WMXl.jpeg", video: "https://i.imgur.com/KgILuxP.mp4" },
+                  { phase: "Arenan", text: "Kampen ägde rum i Kristallhavets Öga, en arena av spegelblank is under en brinnande sol. Aquarys försökte anpassa sig, flyta runt Stagnos grepp och kyla ner hans gift. Men Stagnos utnyttjade hennes empati; han skapade illusioner av torkdrabbade världar som led, vilket fick Aquarys att ge bort för mycket av sin egen substans.", img: "https://i.imgur.com/UcKsYQw.jpeg", video: "https://i.imgur.com/znkxHBo.mp4" },
+                  { phase: "Farvälet", text: "När hon drogs ner i sin lampa, förvandlades hennes flödande gestalt till en enda, perfekt droppe av diamant. Hon såg sina bubbel-andar skingras för vinden och viskade: \"Bli inte hårda som is. Förbli mjuka, för det är i flödet vi överlever mörkret.\" Hennes sista handling var att välsigna den sista planeten med en regnskur som bar på hennes minnen.", img: "https://i.imgur.com/j5bbcF1.jpeg", video: "https://i.imgur.com/dfJuEJT.mp4" }
+                ]
+              }
+            },
+            squad: [
+              { id: 'W01', name: 'Havs-draken', info: 'Legendary. Planethärskare.', desc: 'Leviathan är en uråldrig kraft som sov djupt under havets botten tills Stormen väckte honom. Han är täckt av pansar av glaciäris och hans andedräkt kan frysa hela arméer till statyer på några sekunder.', abilityName: 'Tsunami Crash', abilityDesc: 'När Leviathan spelas ut skapar han en enorm flodvåg som skadar alla fiendens kort på spelplanen och sänker deras fart (Speed) med 50%.', synergy: 'Om symbolen på kortet matchar din hjälte, blir Leviathan immun mot alla negativa effekter och hans attackstyrka fördubblas när han möter Eld-monster.', img: 'https://i.imgur.com/HFiMGhb.png', actionImg: 'https://i.imgur.com/xzriSIX.jpeg' },
+              { id: 'W02', name: 'Siren-lönnmördaren', info: 'Epic. Stealth-attacker.', desc: 'Hon är Aquaris dödligaste skugga. Siren-lönnmördaren består av flytande vatten som ständigt förångas till en kall dimma, vilket gör henne nästan omöjlig att träffa. Hon rör sig ljudlöst genom Stormens rök.', abilityName: 'Vapor Leap', abilityDesc: 'Hon kan förvandla sig till ånga och teleportera sig bakom motståndarens starkaste kort för att utdela ett dödligt hugg med sina korall-dolkar.', synergy: 'Om din hjälte är en Vatten-ande blir hon helt osynlig för fienden under de två första rundorna.', img: 'https://i.imgur.com/Bpctls7.png', actionImg: 'https://i.imgur.com/ZwdNqOA.jpeg' },
+              { id: 'W03', name: 'Vågbrytar-trollet', info: 'Epic. Tank.', desc: 'Tack vare sin enorma kropp av klippor och mörkt vatten kan han absorbera otroligt mycket skada. I sagan är han den som står kvar i bränningarna när alla andra flyr, och använder sin sköld för att skydda de mindre monstren från Stormens vågor.', abilityName: 'Tidvattensmur', abilityDesc: 'Skapar en sköld runt sig själv som halverar all inkommande skada.', synergy: 'Om du har en Vatten-ande som hjälte, får han extra försvar (Armor) eftersom hans klippor hålls samman av din magi.', img: 'https://i.imgur.com/mBSQTTs.png', actionImg: 'https://i.imgur.com/202mvVu.jpeg' },
+              { id: 'W04', name: 'Is-spjutare', info: 'Rare. Prickskytt.', desc: 'Is-spjutaren är Aquaris främsta jägare. Hans kropp är inte bara täckt av is – den är is, formad av de mest extrema kyla-zonerna på planeten. Han är en mästare på att hålla avstånd och har förmågan att fokusera sin energi till ett enda, dödligt spjut av absolut nollpunkt-energi.', abilityName: 'Frostbite Volley', abilityDesc: 'När Is-spjutaren anfaller skickar han iväg en salva av mindre issplitter innan sitt huvudspjut träffar. Detta orsakar effekten Slow (Sänkt fart) på fienden i 2 runder, vilket gör det svårt för dem att retirera eller anfalla i nästa drag.', synergy: 'Om din hjälte är en Vatten-ande, får Is-spjutaren förmågan Piercing Cold. Hans spjut går då rakt igenom fiendens sköldar och rustningar och skadar deras HP direkt.', img: 'https://i.imgur.com/uZXZFTk.png', actionImg: 'https://i.imgur.com/8plyiHk.jpeg' },
+              { id: 'W05', name: 'Avgrunds-jägare', info: 'Rare. Bakhåll.', desc: 'Dessa tysta jägare bebor de djupaste sänkorna på Aquaris, platser dit solljuset aldrig nådde ens innan Stormen kom. Deras kroppar är anpassade för extremt tryck och mörker. De använder sin bioluminiscens (kroppsljus) för att lura till sig byten innan de slår till med sina harpuner av svart korall.', abilityName: 'Shadow Strike', abilityDesc: 'Avgrunds-jägaren gör 50% extra skada om han attackerar ett fiendekort som ännu inte har agerat i den nuvarande rundan (en så kallad "första slag"-bonus).', synergy: 'Om din hjälte är en Vatten-ande, får Avgrunds-jägaren egenskapen "Stealth" under den första rundan han spelas ut, vilket innebär att fienden inte kan rikta attacker direkt mot honom.', img: 'https://i.imgur.com/3QGXuZD.png', actionImg: 'https://i.imgur.com/JEAK2E4.jpeg' },
+              { id: 'W06', name: 'Ström-maneten', info: 'Uncommon. Störningsenhet.', desc: 'En eterisk varelse som svävar genom de underjordiska vattenfyllda tunnlarna på Aquaris. Den är nästan helt genomskinlig, men dess inre kärna pulserar i takt med Stormens urladdningar.', abilityName: 'Paralyzing Shock', abilityDesc: 'Vid kontakt skickar maneten ut en högfrekvent elektrisk stöt som paralyserar fienden. Det drabbade kortet kan inte anfalla eller använda förmågor under nästa runda.', synergy: 'Om du har en Vatten-ande som hjälte, sprider sig chocken till närliggande fiendekort (Chain Lightning-effekt).', img: 'https://i.imgur.com/A3gzXYA.png', actionImg: 'https://i.imgur.com/yeQtwrh.jpeg' },
+              { id: 'W07', name: 'Tidvatten-löpare', info: 'Uncommon. Spanare.', desc: 'Tidvatten-löparna är de snabbaste varelserna på Aquaris yta. Genom att vibrera sina specialiserade simfötter i en extremt hög frekvens kan de bokstavligen springa på vattenytan utan att sjunka. Innan Stormen kom användes de som budbärare mellan reven, men nu fungerar de som arméns ögon och öron.', abilityName: 'Hydro-Dash', abilityDesc: 'Tack vare sin snabbhet har Tidvatten-löparen en chans att helt undvika skada från långsamma projektiler (som t.ex. pilar eller stenar) när den rör sig över öppet vatten.', synergy: 'Om din hjälte är en Vatten-ande, ökar Tidvatten-löparens rörlighet (Movement) så att den kan korsa hela spelplanen på bara ett drag.', img: 'https://i.imgur.com/SvWVPFp.png', actionImg: 'https://i.imgur.com/6I7205G.jpeg' },
+              { id: 'W08', name: 'Bubbel-vakt', info: 'Common. Defensivt infanteri.', desc: 'Bubbel-vakterna är de vanligaste soldaterna på Aquaris. De är inte starka individuellt, men deras kroppar är extremt elastiska. De skapas genom att Anden blåser liv i havets skum. De bär sköldar gjorda av ytspännings-energi som kan absorbera slag som skulle krossa en vanlig varelse.', abilityName: 'Surface Tension', abilityDesc: 'Bubbel-vakten har en passiv förmåga som gör att den första attacken som träffar honom varje runda gör 0 i skada (bubblan studsar tillbaka), men efter det spricker skyddet fram till nästa runda.', synergy: 'Om din hjälte är en Vatten-ande, kan du spela ut två Bubbel-vakter för samma kostnad som en, vilket gör det lätt att snabbt bygga upp en försvarsmur.', img: 'https://i.imgur.com/w9ACgEZ.png', actionImg: 'https://i.imgur.com/VJjZpSB.jpeg' },
+              { id: 'W09', name: 'Skal-krigare', info: 'Common. Tungt infanteri.', desc: 'Skal-krigarna utgör ryggraden i Aquaris försvar. Deras pansar är en del av deras biologi, skapat av tusenåriga lager av kalk och havssalt. De rör sig långsamt, men de är de sista som lämnar slagfältet och de första som tar emot fiendens slag för att skydda de svagare monstren.', abilityName: 'Hardened Shell', abilityDesc: 'Minskar all inkommande fysisk skada med 30%. Denna effekt är passiv.', synergy: 'Om din hjälte är en Vatten-ande, aktiveras Reflective Spikes – fiender som anfaller i närstrid tar en del av skadan själva när de slår mot de vassa skalen.', img: 'https://i.imgur.com/z2P5UHv.png', actionImg: 'https://i.imgur.com/zezD5Cw.jpeg' },
+              { id: 'W10', name: 'Korall-väktaren', info: 'Common. Defensiv mur.', desc: 'Korall-väktarna är havets små levande fästningar. De bildas när magiska havsströmmar binder samman gammal korall med glittrande ädelstenar från havets botten. De rör sig långsamt och fridfullt längs sanden, men om någon hotar revets invånare stelnar deras kroppar till stenhårt skydd.', abilityName: 'Re-Growth', abilityDesc: 'Varje gång Korall-väktaren tar skada, börjar dess kropp omedelbart att växa tillbaka. Den läker en liten mängd hälsa i början av varje runda så länge den står i vattenmiljö.', synergy: 'Om din hjälte tillhör elementet Vatten, blir Korall-väktaren täckt av ett lager halt slem. Detta gör att närstridsattacker mot den har en chans att "glida av", vilket gör att väktaren tar mindre skada.', img: 'https://i.imgur.com/DFMwb6g.png', actionImg: 'https://i.imgur.com/FDHdpTP.jpeg' }
+            ],
+            fullStory: [
+              { phase: "Harmonins Sista Dag", text: "På en av de flytande öarna i utkanten av Abyssia fanns en plats där vattnet alltid var ljummet och solen aldrig gick ner. Här bodde det blå, lurviga monstret och hans bästa vän, ett snömonster format av skimrande havsbubblor. För dem handlade livet om att fånga fisk-bollen i det grunda vattnet. Det var en tid av total oskuld, där varje vattenstänk var ett bevis på att universum var gott.", img: "https://i.imgur.com/k8lVX08.jpeg", video: "https://i.imgur.com/6i138IP.mp4" },
+              { phase: "När Himlen Brast", text: "Men så kom skuggan. Utan varning slocknade solen och den största planeten exploderade i ett inferno. Djupa sprickor öppnade sig och spydde ut magma i vattnet. Blixtar förvandlade lekplatsen till ett slagfält. De små vännerna tryckte sig mot varandra medan deras hovrande robot-vän kämpade för att inte slitas itu. Det var ögonblicket då de förstod att paradiset var förlorat.", img: "https://i.imgur.com/RtKumaI.jpeg", video: "https://i.imgur.com/65yCxFo.mp4" },
+              { phase: "Aska och Andetag", text: "När de värsta skalven hade lagt sig, blev allt tyst. Himlen var borta, ersatt av tjock, grå rök. Askan föll som snö över klipporna. Det blå lurviga monstret höll hårt i bubbelmonstret, och deras tunga andetag var det enda som hördes i kylan. De hade förlorat allt, men de hade varandra. Mitt i misären tändes ett litet hopp för framtiden.", img: "https://i.imgur.com/jW1GnmD.jpeg", video: "https://i.imgur.com/IM9klGq.mp4" }
+            ]
+          },
+          {
+            id: 'metal',
+            name: { male: 'Stahl-Darius (Järn-Regenten)', female: 'Valkyria-Ferrum (Sköldmön)' },
+            engName: { male: 'Stahl-Darius (The Iron Regent)', female: 'Valkyria-Ferrum (The Shieldmaiden)' },
+            element: 'Gearhaven',
+            lampImg: 'https://i.imgur.com/z73mHmM.png',
+            age: { male: '5 520', female: '5 400' },
+            bio: { male: 'Huvudarkitekten bakom de flytande städerna. Besatt av ordning och logik.', female: 'Den ultimata försvarslinjen mot kosmiska hot.' },
+            color: '#b08d57',
+            planetName: 'TITAN-FERRUM',
+            planetImg: 'https://i.imgur.com/O7u4wRk.png',
+            characterBg: "https://i.imgur.com/cvH97Uj.jpeg",
+            heroStrike: 'Goliath Slam',
+            strikeDesc: 'Ett mekaniskt nedslag som skakar hela planetens kärna.',
+            heroImages: { male: 'https://i.imgur.com/klkgfqC.png', female: 'https://i.imgur.com/FuIUYwS.png' },
+            heroFullImages: { male: 'https://i.imgur.com/IzeDL3R.png', female: 'https://i.imgur.com/FuIUYwS.png' },
+            nameImage: { male: 'https://i.imgur.com/7GQZtTr.png', female: 'https://i.imgur.com/VV9abc4.png' },
+            battleImage: { male: 'https://i.imgur.com/YckMnyy.jpeg', female: 'https://i.imgur.com/uNQDTdg.jpeg' }, 
+            battleVideo: { male: 'https://i.imgur.com/u5f7ud6.mp4', female: 'https://i.imgur.com/Ea9AuWg.mp4' },
+            heroStory: {
+              male: {
+                title: "Järn-Regenten",
+                chapters: [
+                  { phase: "Härskarskapet", text: "På toppen av Aurelius-citadellet regerade Stahl-Darius över ett rike av perfekt logik. Han var arkitekten bakom universums maskiner och levde i ett valv av polerad titan tillsammans med sin dotter, Lill-Stahl. Hennes röst lät som det klaraste klockspel och påminde honom varje dag om att även den hårdaste metall behöver värme och kärlek för att inte bli skör och brista.", img: "https://i.imgur.com/XSdavY3.jpeg", video: "https://i.imgur.com/FNAh4ST.mp4" },
+                  { phase: "Utmaningen", text: "Friden bröts när Malum-Ferrum, en gud född ur förfall och rost, utmanade Darius perfektion. Malum påstod att Arkitektens lagar var ett fängelse som kvävde metallens sanna natur. Inför gudarådet krävde han en kamp om herraväldet: en strid mellan total struktur och det oundvikliga sönderfallet.", img: "https://i.imgur.com/H9f8tTU.jpeg", video: "https://i.imgur.com/vUSITmI.mp4" },
+                  { phase: "Arenan", text: "De möttes i Smältdegelns Hjärtpunkt, en katedral av stål svävande över flytande bly. I sex dygn stod Darius orubblig och reparerade varje spricka i realtid. Men Malum använde sitt sista vapen: \"Inre Vibrationer\" – ett ADHD-liknande brus som fick Darius tankar att skaka tills hans knivskarpa formler rämnade i en storm av tvivel.", img: "https://i.imgur.com/yTOv8O1.jpeg", video: "https://i.imgur.com/wXaVgdZ.mp4" },
+                  { phase: "Farvälet", text: "När försvaret gav vika drogs Stahl-Darius mot den tunga järnlyktan. Innan luckan stängdes såg han Lill-Stahl sträcka sina händer efter honom och hans röst dånade genom rymden en sista gång: \"Min lilla klocka, gråt inte. Min puls kommer alltid att slå i takt med din. Vi ska mötas igen när maskinen startar på nytt i universums utkant.\"", img: "https://i.imgur.com/7OX2HQa.jpeg", video: "https://i.imgur.com/sHZYn7V.mp4" }
+                ]
+              },
+              female: {
+                title: "Sköldmön",
+                chapters: [
+                  { phase: "Härskarskapet", text: "Valkyria-Ferrum var gudarikets främsta försvarare, en sköld av skinande krom med en lojalitet starkare än diamant. Hon vaktade de flytande stålforten och skyddade de svaga från kosmiska hot. Hon såg på sitt folk som livsviktiga delar i en vacker maskin, där hon själv var den axel som höll allt samman.", img: "https://i.imgur.com/r0oLCDw.jpeg", video: "https://i.imgur.com/e1sPId2.mp4" },
+                  { phase: "Utmaningen", text: "Hon blev utmanad av sin egen rustning – en manifestation av minnet från den tid då hon var svag och oskyddad. Skuggan Null-Armor påstod att hennes styrka bara var en fasad och krävde att hon skulle bevisa sitt värde genom att försvara en position helt utan sitt stål.", img: "https://i.imgur.com/8taSzri.jpeg", video: "https://i.imgur.com/9Hz8xOj.mp4" },
+                  { phase: "Arenan", text: "Kampen ägde rum på De Tusen Hammarslagens Plattform. Valkyria kämpade mot vågor av mörker, naken i sin beslutsamhet men med en vilja av stål. Utmanaren lyckades till slut bryta hennes fokus genom att visa illusioner av de hon misslyckats med att skydda under katastrofens första timmar. Den moraliska tyngden fick den stolta sköldmön att knäa.", img: "https://i.imgur.com/QSHB7Y2.jpeg", video: "https://i.imgur.com/BqNWuXE.mp4" },
+                  { phase: "Farvälet", text: "När hon drogs ner i sin titan-lykta förvandlades hennes hår till flätad silvertråd. Hon blickade ut över de tomma fabrikerna och visste att hennes tid som fri krigare var över. Hennes sista tåre föll som en droppe kvicksilver och frös till en pärla av hopp när hon viskade: \"En sköld kan spricka, men själen bakom den är smidd i eld. Jag väntar på Arkitekten som kan föra mig tillbaka.\"", img: "https://i.imgur.com/DQLVFId.jpeg", video: "https://i.imgur.com/YY1rWcR.mp4" }
+                ]
+              }
+            },
+            squad: [
+              { id: 'M01', name: 'Titan-Colossus', info: 'Legendary. Belägringsvapen.', desc: 'En gigantisk mekanisk gudom som en gång drev hela planetens klockverk. Nu är han täckt av rost och lila Storm-energi som gnistrar mellan hans enorma kugghjul. Han är så stor att han bär en hel sektion av en stad på sina axlar.', abilityName: 'Grand Overdrive', abilityDesc: 'Han kan tvinga sina system i övervarv under en runda. Det gör att han kan attackera tre gånger i samma drag, men efteråt blir han "Overheated" och kan inte röra sig på två rundor.', synergy: 'Om din hjälte är en Metall-ande, repareras Titan-Colossus automatiskt med 15 HP varje runda tack vare din magnetiska kraft.', img: 'https://i.imgur.com/8hnuEMj.png', actionImg: 'https://i.imgur.com/ThTHDv5.jpeg' },
+              { id: 'M02', name: 'Klockverks-ängel', info: 'Epic. Helare.', desc: 'Klockverks-änglarna är de mest avancerade varelserna på Gearhaven. De skapades för att vara planetens väktare och underhållare. Med vingar som styrs av tusentals mikroskopiska kugghjul kan de sväva ljudlöst över slagfältet. Genom sina händer kan de projicera en stråle av flytande guld-energi som lagar sprucken metall och återställer raderade kretsar.', abilityName: 'Mechanical Resurrection', abilityDesc: 'En gång per strid kan Ängeln återuppliva ett allierat metall-monster som har blivit förstört, och föra det tillbaka till spelet med 50% HP.', synergy: 'Om din hjälte är en Metall-ande, skapar Ängeln en "Aura of Precision" – alla allierade i närheten får en bonus på sin attackskada eftersom hon optimerar deras mekaniska rörelser.', img: 'https://i.imgur.com/PADXGeM.png', actionImg: 'https://i.imgur.com/fJ4ivZl.jpeg' },
+              { id: 'M03', name: 'Klockmästar-spionen', info: 'Epic. Infiltratör.', desc: 'Klockmästar-spionen är en gåta klädd i läder och mässing. Han rör sig ljudlöst över Gearhavens hustak medan regnet piskar mot kuggarna. Han slåss inte med råstyrka, utan genom att hitta den minsta lilla svagheten i fiendens försvar – precis som att hitta ett trasigt kugghjul i ett klockverk.', abilityName: 'Sabotage', abilityDesc: 'När han anfaller ett mekaniskt monster eller ett monster med rustning, inaktiverar han deras förmågor i 2 rundor genom att kasta in en kugg-granat i deras maskineri.', synergy: 'Om din hjälte är en Metall-ande blir spionen helt omöjlig att upptäcka (Untargetable) så länge han befinner sig på en position med "Hustak" eller "Fabrik".', img: 'https://i.imgur.com/ESSMgXV.png', actionImg: 'https://i.imgur.com/O1l4iPt.jpeg' },
+              { id: 'M04', name: 'Ång-Gorgon', info: 'Rare. Crowd Control.', desc: 'Ång-Gorgon skapades ursprungligen som en säkerhetsmodul för Gearhavens största ångpannor. Men när Stormen slog till, smälte hennes kretsar samman med de lila blixtarna och gav henne ett eget medvetande. Nu vaktar hon de rostiga korridorerna och förvandlar alla inkräktare till "statyer" av fastrostad metall.', abilityName: 'Pressure Lock', abilityDesc: 'Hennes blick skickar ut en koncentrerad stråle av extremt het ånga. Fiendekortet blir "Skållat" och kan inte utföra fysiska attacker under 2 rundor på grund av överhettning.', synergy: 'Om din hjälte är en Metall-ande, blir hennes ånga magnetisk. Det gör att fienden inte bara blir paralyserad, utan också dras närmare dina tunga närstridskrigare (som Titan-Colossus).', img: 'https://i.imgur.com/UauvElb.png', actionImg: 'https://i.imgur.com/51PuXt7.jpeg' },
+              { id: 'M05', name: 'Olje-elementar', info: 'Rare. Battlefield Control.', desc: 'Om kuggarna är Gearhavens skelett, så är oljan dess blod. Denna varelse är en ansamling av spillolja och smörjmedel som har fått ett eget, ondskefullt medvetande genom Stormens elektriska urladdningar. Den rör sig ljudlöst över golven och kan ändra form för att sippra igenom minsta lilla springa.', abilityName: 'Oil Slick', abilityDesc: 'Elementaren sprider en pöl av extremt halkig olja runt sig. Fiender som står i närheten har 50% risk att missa sina fysiska attacker eftersom de tappar balansen eller greppet om sina vapen.', synergy: 'Om din hjälte är en Metall-ande, blir oljan magnetisk. Den klibbar fast vid fiendens metalldelar och saktar ner deras rörelseförmåga (Movement) med hälften.', img: 'https://i.imgur.com/qtmc1Oz.png', actionImg: 'https://i.imgur.com/7bT7fAN.jpeg' },
+              { id: 'M06', name: 'Kugghjuls-hund', info: 'Uncommon. Snabb-attackerare.', desc: 'Kugghjuls-hundarna är Gearhavens vakthundar. De är byggda för att aldrig tröttna och kan spåra en inkräktare genom hela staden bara genom att känna doften av främmande olja eller metall. Deras kroppar är en komplex väv av fjädrar och kugghjul som ständigt tickar och surrar.', abilityName: 'Clockwork Snap', abilityDesc: 'När hunden anfaller biter den tag i fienden och låser sina käkar med en mekanisk spärr. Fienden tar skada varje runda (Bleed-effekt, fast med olja) så länge de är fastlåsta.', synergy: 'Om din hjälte är en Metall-ande, får Kugghjuls-hunden "Overdrive", vilket gör att den kan utföra två attacker under den runda den spelas ut.', img: 'https://i.imgur.com/tozEfTJ.png', actionImg: 'https://i.imgur.com/eFUKCUX.jpeg' },
+              { id: 'M07', name: 'Mässings-flygare', info: 'Uncommon. Luftburen spanare.', desc: 'Mässings-flygarna är himlens ögon över Gearhaven. Deras vingar är mästerverk av ingenjörskonst, konstruerade av hundratals överlappande mässingsfjäll som fångar upp de lila stormblixtarnas energi för att driva sina motorer. De sitter ofta högt uppe på stadens klocktorn och väntar på rätt ögonblick att störtdyka.', abilityName: 'Dive Bomb', abilityDesc: 'Flygaren dyker från hög höjd med infällda vingar och slår ner i fienden med enorm kraft. Denna attack ignorerar 50% av fiendens rustning tack vare sin spetsiga mässingsnäbb.', synergy: 'Om din hjälte är en Metall-ande, får Mässings-flygaren förmågan "Radar Sight", vilket gör att alla dina enheter på spelplanen kan se och attackera fiender som gömmer sig i "Stealth" eller bakom dimma.', img: 'https://i.imgur.com/En3sscI.png', actionImg: 'https://i.imgur.com/2PW1qp5.jpeg' },
+              { id: 'M08', name: 'Koppar-vakt', info: 'Common. Defensiv mur.', desc: 'Koppar-vakterna var en gång enkla säkerhetsrobotar som vaktade Gearhavens bankvalv och offentliga byggnader. De är tröga och saknar avancerade vapen, men deras chassi är byggt av massiv, nitad koppar som kan absorbera otroliga mängder stryk. De känner ingen rädsla och flyttar sig inte en tum förrän deras batterier är helt tömda.', abilityName: 'Shield Wall', abilityDesc: 'Så länge Koppar-vakten är i spel, tar alla allierade monster som står direkt bakom honom 50% mindre skada från distansattacker.', synergy: 'Om din hjälte är en Metall-ande, kan du "magnetisera" vakten så att han drar till sig alla fientliga attacker under en runda, vilket ger dina andra monster fri lejd att anfalla.', img: 'https://i.imgur.com/fScI0eP.png', actionImg: 'https://i.imgur.com/XFUNw8V.jpeg' },
+              { id: 'M09', name: 'Bult-kastare', info: 'Common. Distansskytt.', desc: 'Bult-kastarna är de tunga enheterna i Gearhavens infanteri. De bär på massiva, ångdrivna harpun-kanoner som skjuter ut metertunga järnbultar. Innan de avfyras hettas bultarna upp i en intern ugn tills de är vitglödande, vilket gör att de kan smälta sig igenom nästan vilken rustning som helst.', abilityName: 'Searing Bolt', abilityDesc: 'Vid en träff gör bulten inte bara fysisk skada, utan den orsakar också "Brännskada" på fienden under 2 rundor då det glödande järnet fortsätter att fräta.', synergy: 'Om din hjälte är en Metall-ande, kan du använda din magnetiska kraft för att styra bulten i luften. Detta ger Bult-kastaren 100% träffsäkerhet, även mot fiender som försöker ducka.', img: 'https://i.imgur.com/VSfVOdt.png', actionImg: 'https://i.imgur.com/2PDR8D4.jpeg' },
+              { id: 'M10', name: 'Rost-gnagaren', info: 'Common. Sabotör.', desc: 'Rost-gnagarna är Gearhavens skadedjur. De drivs av en outsläcklig hunger efter färsk metall och kan lukta sig till osprucken mässing på flera kilometers avstånd. De är byggda av hoplappade reservdelar och täckta av ett lager frätande rost som smittar allt de rör vid.', abilityName: 'Corrosive Bite', abilityDesc: 'Varje gång Rost-gnagaren biter ett fiendekort med rustning (Armor), sänks det kortets försvarsvärde permanent med 10%. Effekten kan staplas tills rustningen är helt borta.', synergy: 'Om din hjälte är en Metall-ande, dras Rost-gnagarna till dina magnetiska fält. Det gör att du kan spela ut en "Svärm" (3 stycken) för kostnaden av 2.', img: 'https://i.imgur.com/NEOCXnV.png', actionImg: 'https://i.imgur.com/fDo78vE.jpeg' }
+            ],
+            fullStory: [
+              { phase: "Kugghjulens Sång", text: "Innan tystnaden föll sjöng hela Titan-Ferrum. De flytande städerna roterade i perfekt synkrona banor, drivna av en evighetsmaskin djupt inne i planetens bly-kärna. Här rådde total ordning och ingenting lämnades åt slumpen.", img: "https://i.imgur.com/XSdavY3.jpeg", video: "https://i.imgur.com/FNAh4ST.mp4" },
+              { phase: "Rostens Intåg", text: "Men så kom den Kosmiska Fukten. En osynlig storm av korruption som fick mässing att ärga och kugghjul att gnissla. Maskinerna började tvivla på sin egen logik.", img: "https://i.imgur.com/yTOv8O1.jpeg", video: "https://i.imgur.com/wXaVgdZ.mp4" },
+              { phase: "Den Sista Maskinen", text: "När det stora verket slutligen stannade, var det bara ekot av regn mot kall metall som hördes. Titan-Ferrum blev ett monument över strukturer som inte kunde anpassa sig.", img: "https://i.imgur.com/7OX2HQa.jpeg", video: "https://i.imgur.com/sHZYn7V.mp4" }
+            ]
+          },
+          {
+            id: 'code',
+            name: { male: 'Cipher-Rex (Krypteringskungen)', female: 'Neuralis-Domen (Systemmodern)' },
+            engName: { male: 'Cipher-Rex (The Encryption King)', female: 'Neuralis-Domen (The System Mother)' },
+            element: 'Aether-Grid',
+            lampImg: 'https://i.imgur.com/pB0kQH3.png',
+            age: { male: '3 122', female: '2 980' },
+            bio: { male: 'En självmedveten algoritm.', female: 'Hanterar neurala nätverk på Binary-Alpha.' },
+            color: '#22c55e',
+            planetName: 'BINARY-ALPHA',
+            planetImg: 'https://i.imgur.com/EkkQpCn.png',
+            characterBg: "https://i.imgur.com/BIBHVR0.jpeg",
+            heroStrike: 'System Override',
+            strikeDesc: 'Hackar verklighetens källkod.',
+            heroImages: { male: 'https://i.imgur.com/QL4yYJU.png', female: 'https://i.imgur.com/4mkoHpg.png' },
+            heroFullImages: { male: 'https://i.imgur.com/mb4b502.png', female: 'https://i.imgur.com/aeVBtJR.png' },
+            nameImage: { male: 'https://i.imgur.com/vtGON3H.png', female: 'https://i.imgur.com/B9Uhw9N.png' },
+            battleImage: { male: 'https://i.imgur.com/BaZUPe9.jpeg', female: 'https://i.imgur.com/lz6yuQM.jpeg' }, 
+            battleVideo: { male: 'https://i.imgur.com/Lz6ikTt.mp4', female: 'https://i.imgur.com/9Bn47T2.mp4' },
+            heroStory: {
+              male: {
+                title: "Krypteringens Kung",
+                chapters: [
+                  { phase: "Härskarskapet", text: "I hjärtat av Binary-Alpha, inuti den Gyllene Processorn, regerade Cipher-Rex över universums samlade information. Han såg inte materia, han såg matematik. Han levde i en katedral av flytande smaragdgrön källkod tillsammans med sin dotter, Nano-Lilja, en liten ande som bestod av ren, oförstörd data. Hennes skratt var en perfekt frekvens som kunde stämma om hela planetens nätverk till harmoni. Cipher-Rex var känd som \"Den rätlinjige\", för under hans styre fanns inga systemfel, bara perfekt logik.", img: "https://i.imgur.com/nC1m853.jpeg", video: "https://i.imgur.com/xDIjVeg.mp4" },
+                  { phase: "Utmaningen", text: "Friden bröts när Glitch-Kahn manifesterades ur systemets skuggor. Glitch-Kahn var en gud född ur kaos och korrupta filer, en varelse som föraktade ordning. Han hånade Cipher-Rex och påstod att den perfekta koden var ett dött fängelse. \"Verkligheten kräver kaos för att utvecklas,\" skrek han och injicerade ett virus i gudarådets centrala hub. Han utmanade kungen på en kamp om vem som bäst kunde navigera i en värld av total korruption.", img: "https://i.imgur.com/1WPJcaM.jpeg", video: "https://i.imgur.com/oyg78RY.mp4" },
+                  { phase: "Arenan", text: "De möttes i Den Oändliga Loopen, en arena där golv och väggar bestod av rörlig programkod som raderades och skrevs om i realtid. Striden var en mental kraftmätning som varade i sex dygn. Cipher-Rex byggde brandväggar av rent ljus, men Glitch-Kahn använde ett förrädiskt vapen: \"System-brus\" – en kognitiv storm av motstridiga tankar och ADHD-kaos som fick Cipher-Rex processorer att överhettas. Den bipolära spänningen mellan ordning och kaos blev för stark, och källkoden brast.", img: "https://i.imgur.com/FHNPrqI.jpeg", video: "https://i.imgur.com/jjyhPfE.mp4" },
+                  { phase: "Farvälet", text: "När systemet kraschade, drogs Cipher-Rex mot den holografiska kub-lampan. Innan anslutningen bröts såg han Nano-Lilja flimra bort i den digitala dimman. Hans röst var som en sista dataström: \"Min lilla bit, förlora inte din frekvens. Jag ska skriva om verkligheten från mörkret tills vi är synkroniserade igen.\" Luckan stängdes med en statisk urladdning, och kungen blev en fånge i sin egen kub.", img: "https://i.imgur.com/5RzSjpA.jpeg", video: "https://i.imgur.com/Tpdb0VT.mp4" }
+                ]
+              },
+              female: {
+                title: "Systemmodern",
+                chapters: [
+                  { phase: "Härskarskapet", text: "Neuralis-Domen var gudarikets neurala hjärta. Hon var modern till alla nätverk, den som kände varje tanke och varje hjärtslag i matrisen. Hon var gjord av silvervit data och neon-cyan fiberoptik. Hon levde i ständig empati med sitt folk och bar på det kollektiva minnet av allt som någonsin skrivits. Hennes familj var miljontals neurala andar som hon höll samman i en oändlig väv av ljus.", img: "https://i.imgur.com/veMpOjp.jpeg", video: "https://i.imgur.com/TsWLSEk.mp4" },
+                  { phase: "Utmaningen", text: "Hon blev utmanad av Null-Syntax, en gud som representerade raderingen och det stora intet. Null-Syntax påstod att Neuralis-Domens empati var en svaghet och att nätverket skulle vara starkare om det var kallt, beräknande och fritt från känslor. Han krävde att hon skulle bevisa att hennes kärlek till koden kunde motstå en total system-formatering.", img: "https://i.imgur.com/TuJyj2S.jpeg", video: "https://i.imgur.com/Pe5h67G.mp4" },
+                  { phase: "Arenan", text: "Kampen ägde rum i Kärnans Firewall, en arena av glödande laserstrålar. Neuralis-Domen kämpade för att skydda minnena av sitt folk, men utmanaren attackerade hennes kärlek genom att skapa spegelbilder av lidande och ensamhet. Den känslomässiga överbelastningen blev en storm av ångest som fräste hennes kretsar. När hon tvingades välja mellan sin egen makt och folkets bevarande, valde hon att offra sin gudomlighet för att rädda en sista backup av deras existens.", img: "https://i.imgur.com/LaD8pTF.jpeg", video: "https://i.imgur.com/lECbnJO.mp4" },
+                  { phase: "Farvälet", text: "När hon drogs ner i sin lysande datakub, förvandlades hennes gestalt till en enda flimrande markör – en \"cursor\" i ett mörkt intet. Hon blickade ut över de släckta servrarna och visste att hon gjort rätt. Hennes sista tåre föll som en pixel av rent ljus och blev till en varningslampa för hopp. Hon viskade ut i rymden: \"Systemet kan startas om, men själen i koden dör aldrig. Jag väntar på den som kan tända min länk på nytt.\"", img: "https://i.imgur.com/MZK9fh3.jpeg", video: "https://i.imgur.com/hLnTJKk.mp4" }
+                ]
+              }
+            },
+            squad: [
+              { id: 'C01', name: 'The Singularity', info: 'Legendary. Spelförändrare.', desc: 'Djupt i Aether-Grids oändliga nätverk existerar The Singularity inte som en varelse, utan som ett okontrollerbart fenomen. Det är en spricka i själva systemkoden, en virvelvind av omättlig processorkraft som slukar allt i sin väg.', abilityName: 'System Override', abilityDesc: 'När The Singularity spelas ut aktiveras ett totalt "Override". För en hel runda får du bokstavligen skriva om en av spelets grundregler.', synergy: 'Om din hjälte tillhör elementet Kod, blir The Singularity stabiliserad. De negativa effekterna drabbar enbart motståndaren.', img: 'https://i.imgur.com/a8HzD7p.png', actionImg: 'https://i.imgur.com/1fRSOLC.jpeg' },
+              { id: 'C02', name: 'Malware-demonen', info: 'Epic. Digital krigföring.', desc: 'Malware-demonen är kodad med ett enda syfte: att infektera och förstöra. Den rör sig ryckigt genom Aether-Grids renaste databaser och lämnar efter sig ett spår av röd, oläsbar skräpkod.', abilityName: 'Korruptions-Aura', abilityDesc: 'Infekterar målet med ett "Trojan-virus" som dränerar HP. Om enheten kraschar sprids smittan omedelbart vidare till intilliggande fiender.', synergy: 'Skördar energi från förödelsen. För varje skadepoäng viruset gör, läks demonen själv.', img: 'https://i.imgur.com/rCt1ls5.png', actionImg: 'https://i.imgur.com/Peq4Dqc.jpeg' },
+              { id: 'C03', name: 'Server-giganten', info: 'Epic. Tung Support.', desc: 'En vandrande knutpunkt av obegränsad kraft. Den är extremt tung, rör sig långsamt och fungerar som en mobil batteribank, dit mindre program flockas för att tanka upp sin energi.', abilityName: 'Power Surge', abilityDesc: 'Vid slutet av varje runda sänder giganten ut en våg av energi som läker alla allierade enheter intill.', synergy: 'Blir så intensiv att den bildar ett elektriskt fält som skadar fiender som attackerar i närstrid.', img: 'https://i.imgur.com/YW5TdHV.png', actionImg: 'https://i.imgur.com/rJ7g9Ca.jpeg' },
+              { id: 'C04', name: 'Logik-krossaren', info: 'Rare. Kontroll.', desc: 'En extremt avancerad algoritm utformad för att infiltrera motståndarens nätverk och skriva om deras protokoll. Den raderar kortsiktigt minne och kastar om processordning.', abilityName: 'Omvänd Syntax', abilityDesc: 'Under motståndarens nästa tur tvingas de spela sina kort i omvänd ordning. Detta kan totalt förstöra combos.', synergy: 'Tvingar dessutom fienden att spela ett extra, slumpmässigt valt kort under sin tur.', img: 'https://i.imgur.com/2ASxtsZ.png', actionImg: 'https://i.imgur.com/untj2UZ.jpeg' },
+              { id: 'C05', name: 'Kod-riddaren', info: 'Rare. Avståndsattack.', desc: 'Frontsoldater utrustade med lasergevär som förlitar sig på flyktiga slumpgeneratorer snarare än stabil kod. Ett skott kan antingen missa helt eller förinta allt.', abilityName: 'RNG-Laser', abilityDesc: 'Skadan som delas ut varierar extremt mycket baserat på en intern slumpgenerator.', synergy: 'Stabiliserar riddarens vapen, vilket gör att han aldrig kan missa helt och lägstanivån för skada höjs.', img: 'https://i.imgur.com/MUWdCHt.png', actionImg: 'https://i.imgur.com/awIdBB5.jpeg' },
+              { id: 'C06', name: 'Proxy-portalen', info: 'Uncommon. Spelplanskontroll.', desc: 'Ett kontrollerat systemfel i nätverkets ruttprotokoll som tillfälligt river upp två hål i koden och omdirigerar trafik blixtsnabbt.', abilityName: 'Data-Swap', abilityDesc: 'Välj två valfria enheter på spelplanen. De byter omedelbart plats med varandra.', synergy: 'Den allierade enhet som teleporterades kan inte bli måltavla för attacker under nästa runda.', img: 'https://i.imgur.com/GJbVbgZ.png', actionImg: 'https://i.imgur.com/4RIguXZ.jpeg' },
+              { id: 'C07', name: 'Pixel-svärm', info: 'Uncommon. Barriär-byggare.', desc: 'Miljontals mikroskopiska kodfragment och systemfel som fungerar som ett digitalt bikupa-medvetande. Kan snabbt bygga solida skyddsväggar.', abilityName: 'Tillfällig Brandvägg', abilityDesc: 'Offrar sig själv för att bygga upp en sköld på en valfri ruta. Skölden absorberar all inkommande skada under en runda.', synergy: 'Kostnadslös att placera ut, och skölden reflekterar tillbaka en del av skadan till angriparen.', img: 'https://i.imgur.com/31XEOUd.png', actionImg: 'https://i.imgur.com/BdptJV1.jpeg' },
+              { id: 'C08', name: 'Bit-bitaren', info: 'Common. Parasit.', desc: 'Små, aggressiva fragment av korrupt data som anfaller i svärmar. De sätter sig fast och tvingar in sina snablar djupt i kärnan för att suga åt sig rådata.', abilityName: 'Data-Dränering', abilityDesc: 'Suger åt sig fiendens Energi (Mana/Kraft) istället för att göra fysisk skada, och överför den till din pott.', synergy: 'Kan bryta sig igenom fientliga brandväggar och sköldar för att dränera skyddade mål.', img: 'https://i.imgur.com/vS4HS3G.png', actionImg: 'https://i.imgur.com/LuzvjMM.jpeg' },
+              { id: 'C09', name: 'Signal-skuggan', info: 'Common. Snabb spanare.', desc: 'En ren impuls av ljus och rinnande matrix-kod. Man hinner oftast bara se de holografiska spökbilderna som dröjer kvar i luften sekunden efter att den passerat.', abilityName: 'Holo-Glitch', abilityDesc: 'Varje gång den blir attackerad finns det 50% chans att fienden bara träffar en "eftersläpning", vilket gör att attacken missar helt.', synergy: 'Kan byta plats med en intilliggande allierad enhet i fara och agera lockbete i sista sekunden.', img: 'https://i.imgur.com/HzVN3ZS.png', actionImg: 'https://i.imgur.com/HbLWYww.jpeg' },
+              { id: 'C10', name: 'Buffer-vakten', info: 'Common. Försvarare.', desc: 'Massiva, långsamma enheter byggda av kondenserade hårdvarudelar. Deras enda uppgift är att ställa sig i vägen och projicera enorma holografiska sköldar.', abilityName: 'Första-skyddet', abilityDesc: 'Skapar en buffert som absorberar den absolut första attacken som riktas mot enheten eller allierade intill, oavsett hur stark attacken är.', synergy: 'Skölden blir mer stabil och absorberar även halva skadan av den andra attacken innan den spricker.', img: 'https://i.imgur.com/vGN2qUr.png', actionImg: 'https://i.imgur.com/AflzbMR.jpeg' }
+            ],
+            fullStory: [
+              { phase: "Den Perfekta Algoritmen", text: "Innan kraschen var Binary-Alpha ett underverk av synkroniserad data. Det fanns inget brus, ingen fördröjning. Allt liv bestod av eteriska ekvationer som ständigt beräknade universums perfektion.", img: "https://i.imgur.com/nC1m853.jpeg", video: "https://i.imgur.com/xDIjVeg.mp4" },
+              { phase: "Systemkraschen", text: "Viruset kom från skuggorna. Ett okänt kommando, Null-Syntax, som infiltrerade nätverket och raderade den empati som höll dataströmmarna vid liv. Brandväggarna föll som korthus.", img: "https://i.imgur.com/FHNPrqI.jpeg", video: "https://i.imgur.com/jjyhPfE.mp4" },
+              { phase: "Offline", text: "När servrarna släcktes blev himlen svart. De neon-gröna linjerna tystnade och Binary-Alpha stängdes ner i väntan på en systemåterställning som kanske aldrig skulle komma.", img: "https://i.imgur.com/5RzSjpA.jpeg", video: "https://i.imgur.com/Tpdb0VT.mp4" }
+            ]
+          },
+          {
+            id: 'void',
+            name: { male: 'Nihilus-Kahn (Tomhetens Väktare)', female: 'Abyssia-Nyx (Nebulans Drottning)' },
+            engName: { male: 'Nihilus-Kahn (The Guardian of Emptiness)', female: 'Abyssia-Nyx (The Queen of Nebulas)' },
+            element: 'The Void',
+            lampImg: 'https://i.imgur.com/MOYRQsc.png',
+            age: { male: '12 400', female: '11 900' },
+            bio: { male: 'Bevittnade universums födelse.', female: 'Brygga mellan mörker och ljus.' },
+            color: '#a855f7',
+            planetName: 'NIHIL-CORE',
+            planetImg: 'https://i.imgur.com/awXQ32Y.png',
+            characterBg: "https://i.imgur.com/1xmh2qe.jpeg",
+            heroStrike: 'Void Collapse',
+            strikeDesc: 'Skapar ett svart hål som slukar ljus.',
+            heroImages: { male: 'https://i.imgur.com/YyaKuhV.png', female: 'https://i.imgur.com/NszvElc.png' },
+            heroFullImages: { male: 'https://i.imgur.com/4OulhKX.png', female: 'https://i.imgur.com/ODi9tEz.png' },
+            nameImage: { male: 'https://i.imgur.com/vc6fxaW.png', female: 'https://i.imgur.com/UlQANkR.png' },
+            battleImage: { male: 'https://i.imgur.com/9NDPTRa.jpeg', female: 'https://i.imgur.com/tYtcAHe.jpeg' }, 
+            battleVideo: { male: 'https://i.imgur.com/08ciIMc.mp4', female: 'https://i.imgur.com/QgqSGoP.mp4' },
+            heroStory: {
+              male: {
+                title: "Tomhetens Väktare",
+                chapters: [
+                  { phase: "Härskarskapet", text: "I universums yttersta hörn, där gravitationen väver samman stjärnhoparna, regerade Nihilus-Kahn från en tron av osynlig energi. Han var tystnadens mästare och arkitekten bakom den kosmiska vilan. Han levde i ett valv av flytande skuggor tillsammans med sin dotter, Nihilia, en liten ande av silverljus som var det enda Nihilus tillät att bryta hans tystnad. Hennes skratt var som stjärnfall i ett mörkt intet, och hon påminde honom om att tomrummet inte var dött, utan bara en plats för eftertanke.", img: "https://i.imgur.com/z7g7zgl.jpeg", video: "https://i.imgur.com/RmRr2Uy.mp4" },
+                  { phase: "Utmaningen", text: "Friden bröts när Oblivion-Kahn manifesterades ur en kollapsad galax. Oblivion var en grym gud som föraktade Nihilus tålmodiga tystnad. Han hävdade att tomrummet var till för att sluka, inte för att skydda. \"Du är för svag för att bära mörkrets sanna makt,\" hånade han och injicerade en storm av instabilitet i planetens kärna. Han utmanade Nihilus på en kamp om vem som bäst kunde tämja en singularitet utan att själv förgås.", img: "https://i.imgur.com/A8v6bCS.jpeg", video: "https://i.imgur.com/HE2C5Bt.mp4" },
+                  { phase: "Arenan", text: "De möttes i Händelsehorisontens Klyfta, en arena där rymd och tid slets itu. Striden var en kamp mellan balanserad gravitation och kaotisk radering. Nihilus stod orubblig i sex dygn (en spegling av Bloms sex nyktra år), men Oblivion använde ett lömskt vapen: \"Ekon av ensamhet\" – ett kognitivt brus som fick Nihilus att känna tyngden av alla de han inte kunnat rädda genom eonerna. Denna bipolära tyngd av sorg fick hans fokus att svikta för ett ögonblick.", img: "https://i.imgur.com/DwSbIhT.jpeg", video: "https://i.imgur.com/Xm22yKQ.mp4" },
+                  { phase: "Farvälet", text: "När gravitationen vände sig mot honom, drogs Nihilus-Kahn mot den jagade obsidian-lampan. Innan han sög in såg han Nihilia sträcka sig efter honom i det bleknande ljuset. Hans röst dånade som en viskning genom rymden: \"Min lilla stjärna, slockna inte. Mörkret är inte slutet, det är bara en backup för ljuset. Jag ska hitta dig i universums utkant.\" Luckan stängdes med en dov smäll, och han blev en fånge i sitt eget element.", img: "https://i.imgur.com/a5uKQrN.jpeg", video: "https://i.imgur.com/HIwjGWw.mp4" }
+                ]
+              },
+              female: {
+                title: "Nebulans Drottning",
+                chapters: [
+                  { phase: "Härskarskapet", text: "Abyssia-Nyx var gudarikets mest gåtfulla ande. Hon styrde över de violetta nebulosorna och såg till att döende solar fick en vacker vila. Hon var gjord av stjärndamm och mörk materia och bar på en visdom som sträckte sig före tiden själv. Hon levde i ständig harmoni med miljoner små nebula-andar som hon vårdade som en glittrande familj. För Nyx var mörkret en trygg famn, en oas där själar kunde starta om.", img: "https://i.imgur.com/91lOxA7.jpeg", video: "https://i.imgur.com/0BHX7mt.mp4" },
+                  { phase: "Utmaningen", text: "Hon blev utmanad av Umbra-Nyx, en kall och beräknande spegelbild av henne själv. Umbra påstod att Abyssia-Nyx empati för de döende solarna gjorde henne sårbar och att mörkret borde vara ett vapen för att utplåna all existens. Hon krävde att Nyx skulle bevisa sin makt genom att släcka en levande nebula utan att känna sorg.", img: "https://i.imgur.com/stWZZsI.jpeg", video: "https://i.imgur.com/kYJHWig.mp4" },
+                  { phase: "Arenan", text: "Kampen ägde rum i Det Splittrade Spegelriket, en arena av krossade kristaller där varje fragment visade en förlorad dröm. Abyssia-Nyx kämpade med en eterisk styrka, men utmanaren attackerade hennes hjärta genom att skapa illusioner av total ensamhet – en värld där hon var den sista som mindes namnen på de fallna. Den känslomässiga överbelastningen blev en storm av ångest som släckte hennes inre glöd.", img: "https://i.imgur.com/M2O8Fz0.jpeg", video: "https://i.imgur.com/x1jumQK.mp4" },
+                  { phase: "Farvälet", text: "När hon drogs ner i den mörka kärnan, förvandlades hennes gestalt till en enda flimrande pixel av violett ljus. Hon blickade ut över de släckta dimmorna och viskade: \"Skönheten dör aldrig, den byter bara form. Jag väntar i skuggan tills Arkitekten kallar oss samman på den sista planeten.\" Hennes sista tår föll som en lila pärla och blev till en varningslampa för hopp i det mörka universumet innan locket stängdes för all evighet.", img: "https://i.imgur.com/ofrC3lY.jpeg", video: "https://i.imgur.com/RBv4nDs.mp4" }
+                ]
+              }
+            },
+            squad: [
+              { id: 'V01', name: 'Det Stora Tomrummet', info: 'Legendary. Svart hål.', desc: 'Det Stora Tomrummet är en bristning i själva existensens väv. Inget ljus kan undkomma det, och ingen varelse kan besegra det. Det är en hunger som slukar hela planeter.', abilityName: 'Event Horizon', abilityDesc: 'Vid slutet av varje runda dras alla enheter närmare det svarta hålet. De enheter som vidrör The Void elimineras direkt ur spelet.', synergy: 'The Void tillhör inget element och har ingen Ande-synergi. Den är ett hot mot alla, även den som framkallat den.', img: 'https://i.imgur.com/PofEbqG.png', actionImg: 'https://i.imgur.com/A3AJoYm.jpeg' },
+              { id: 'V02', name: 'Eternity-Wraith', info: 'Epic. Odödlig krigare.', desc: 'Ett eko av varelser som fastnat i dimensionerna mellan liv och död. Skördar andra varelsers själskraft för att hålla sig kvar i verkligheten.', abilityName: 'Själskörd', abilityDesc: 'Återställer HP till sig själv baserat på hur mycket skada den delar ut.', synergy: 'Varje attack från Eternity-Wraith blir ett obotligt sår som fortsätter blöda.', img: 'https://i.imgur.com/yJoeMRm.png', actionImg: 'https://i.imgur.com/J8KL9Ss.jpeg' },
+              { id: 'V03', name: 'Void-besten', info: 'Epic. Massförstörelse.', desc: 'Void-besten är tomrummets vakthund. Den är frammanad ur de djupaste sprickorna och lämnar bara aska efter sig. Dess tentakler drar in byten.', abilityName: 'Tentakel-grepp', abilityDesc: 'Drar till sig upp till tre fiender från de främre linjerna, gör skada och gör dem "Fångade".', synergy: 'Sprider en "Aura av förtvivlan" som sänker fienders moral med 20%.', img: 'https://i.imgur.com/Vziss3C.png', actionImg: 'https://i.imgur.com/41dRhD7.jpeg' },
+              { id: 'V04', name: 'Intet-vävare', info: 'Rare. Fällmakare.', desc: 'Dessa varelser har anpassat sig till mörkret och spinner fällor av ren mörk materia, osynliga för de flesta ögon.', abilityName: 'Mörk Materia-Nät', abilityDesc: 'Fångar in fiender och dränerar deras manapoäng långsamt.', synergy: 'Näten förstärks så att fiender som försöker fly ta extra skada.', img: 'https://i.imgur.com/HxtHVba.png', actionImg: 'https://i.imgur.com/cIw0pCD.jpeg' },
+              { id: 'V05', name: 'Mörk Materia-Golem', info: 'Rare. Tung Frontlinje.', desc: 'Ett formlöst klot av materia som rör sig utan logik. Inga projektiler eller magiska attacker kan tränga igenom dess yta.', abilityName: 'Singularitetssköld', abilityDesc: 'Slukar magiska och avstånds-attacker utan att ta skada.', synergy: 'Returnerar en liten del av de slukade attackernas energi till din pott.', img: 'https://i.imgur.com/7G89s7J.png', actionImg: 'https://i.imgur.com/8A0FC44.jpeg' },
+              { id: 'V06', name: 'Void-portalen', info: 'Uncommon. Slumpmässig förflyttning.', desc: 'Ett hål i själva verkligheten som kastar om rymd och tid.', abilityName: 'Dimensionell instabilitet', abilityDesc: 'Suger in en valfri enhet och spottar ut den på en helt slumpmässig ruta.', synergy: 'Enheten som sugs in drabbas av "Dimensions-sjuka" och kan inte använda förmågor.', img: 'https://i.imgur.com/E1PFBYk.png', actionImg: 'https://i.imgur.com/l8hBMuX.jpeg' },
+              { id: 'V07', name: 'Void-vandraren', info: 'Uncommon. Energislukare.', desc: 'Vad som händer när tomrummet får fysisk form. Har inga organ, bara hunger efter existens. Raderar allt den rör vid.', abilityName: 'Energidränering', abilityDesc: 'Varje gång den skadar en fiende stjäl den energi (Mana/Kraft) och lägger till din pott.', synergy: 'Blir "Eterisk" och tar 25% mindre skada från alla fysiska attacker.', img: 'https://i.imgur.com/CJM4vPI.png', actionImg: 'https://i.imgur.com/AIoESf8.jpeg' },
+              { id: 'V08', name: 'Eko-skrikare', info: 'Common. Debuffer.', desc: 'Skapad från tystnaden som följer efter att universum dött. Deras skrik river sönder fiendens koncentration.', abilityName: 'Ljudlöst Eko', abilityDesc: 'Skapar ett vakuum som tystar fiendens förmågor i tre runder.', synergy: 'Sänker de drabbade enheternas försvarsvärde drastiskt.', img: 'https://i.imgur.com/ebOfhoz.png', actionImg: 'https://i.imgur.com/m3i8Grn.jpeg' },
+              { id: 'V09', name: 'Kosmisk Parasit', info: 'Common. Energislukare.', desc: 'Små, svävande varelser som lever av planeternas rester. De agerar som iglar på stridsfältet.', abilityName: 'Symbios', abilityDesc: 'Fäster sig på en utvald fiende och suger över deras hälsa till sig själv.', synergy: 'Parasiten kan inte skakas av genom vanliga fysiska attacker.', img: 'https://i.imgur.com/I3oOwNc.png', actionImg: 'https://i.imgur.com/CaMmjZ4.jpeg' },
+              { id: 'V10', name: 'Void-skugga', info: 'Common. Snabb störning.', desc: 'Fragment av själva tomrummet som flimrar mellan dimensioner för att undvika skada.', abilityName: 'Fas-skifte', abilityDesc: 'Kan bli osynlig i en bråkdel av en sekund för att få attacker att missa.', synergy: 'Flera skuggor i synk sänker motståndarens energiåterhämtning.', img: 'https://i.imgur.com/88zvcMo.png', actionImg: 'https://i.imgur.com/rxxdgoG.jpeg' }
+            ],
+            fullStory: [
+              { phase: "Evighetens Tystnad", text: "Innan stjärnorna fanns, fanns bara Nihil-Core. Ett tillstånd av absolut nollpunkt där alla möjligheter existerade samtidigt i ett djupt, oändligt mörker.", img: "https://i.imgur.com/z7g7zgl.jpeg", video: "https://i.imgur.com/RmRr2Uy.mp4" },
+              { phase: "Singulariteten", text: "När de andra elementen började krocka och brinna, skapades sprickor i tomrummet. Nihil-Core började dra till sig resterna av döende stjärnor och krossade drömmar.", img: "https://i.imgur.com/A8v6bCS.jpeg", video: "https://i.imgur.com/HE2C5Bt.mp4" },
+              { phase: "Det Stora Mörkret", text: "Idag väntar tomrummet tålmodigt. När den sista planeten slocknar, kommer Nihil-Core att omsluta allt och återställa den eviga tystnaden.", img: "https://i.imgur.com/DwSbIhT.jpeg", video: "https://i.imgur.com/Xm22yKQ.mp4" }
+            ]
+          },
+          {
+            id: 'nature',
+            name: { male: 'The Last Stand', female: 'The Last Stand' },
+            engName: { male: 'Terra-Vita', female: 'Terra-Vita' },
+            element: 'Slagfältet',
+            lampImg: '',
+            planetImg: 'https://i.imgur.com/d4NGHNX.png', 
+            color: '#10b981',
+            planetName: 'TERRA-VITA',
+            characterBg: "https://i.imgur.com/k6hZVnB.jpg",
+            heroImages: { male: 'https://i.imgur.com/nhrAhlG.jpeg', female: 'https://i.imgur.com/nhrAhlG.jpeg' },
+            battleboards: [
+              { name: "Urskogens Hjärta", img: "https://i.imgur.com/k6hZVnB.jpg" },
+              { name: "Ruinernas Ljus", img: "https://i.imgur.com/yj4S4kF.jpg" },
+              { name: "Skuggornas Pass", img: "https://i.imgur.com/XQr4NW1.jpg" }
+            ],
+            heroStory: {
+              male: {
+                title: "Planetens Sista Strid",
+                chapters: [
+                  { phase: "Atomhjärtats Puls", text: "Djupt under Terra-Vitas yta pulserar den stora klyvningen i en katedral av rök och matematiskt ljus. Här existerar universums ursprungliga källkod som flytande smaragdgröna dataströmmar.", img: "https://i.imgur.com/Q0hv2tx.jpeg", video: "https://i.imgur.com/5Zg6CqY.mp4" },
+                  { phase: "Ytans Paradox", text: "På skorpan vilar en dödlig oas. Doften av evig eufori försätter varje sinne i en förlamande trans. Här vandrar de Muterade Väktarna, instängda i maskiner för att överleva.", img: "https://i.imgur.com/pjeBnJ1.jpeg", video: "https://i.imgur.com/xVlrSJo.mp4" },
+                  { phase: "Den Sista Fyrbåken", text: "När solförmörkelsen släckte universum tände Terra-Vita sin inre sol. Det förblir det enda glödande smycket i ett nu dött och svart universum.", img: "https://i.imgur.com/T9Kdjhh.jpeg", video: "https://i.imgur.com/VYbEP9k.mp4" }
+                ]
+              },
+              female: {
+                title: "Planetens Sista Strid",
+                chapters: [
+                  { phase: "Atomhjärtats Puls", text: "Djupt under Terra-Vitas yta pulserar den stora klyvningen i en katedral av rök och matematiskt ljus. Här existerar universums ursprungliga källkod som flytande smaragdgröna dataströmmar.", img: "https://i.imgur.com/Q0hv2tx.jpeg", video: "https://i.imgur.com/5Zg6CqY.mp4" },
+                  { phase: "Ytans Paradox", text: "På skorpan vilar en dödlig oas. Doften av evig eufori försätter varje sinne i en förlamande trans. Här vandrar de Muterade Väktarna, instängda i maskiner för att överleva.", img: "https://i.imgur.com/pjeBnJ1.jpeg", video: "https://i.imgur.com/xVlrSJo.mp4" },
+                  { phase: "Den Sista Fyrbåken", text: "När solförmörkelsen släckte universum tände Terra-Vita sin inre sol. Det förblir det enda glödande smycket i ett nu dött och svart universum.", img: "https://i.imgur.com/T9Kdjhh.jpeg", video: "https://i.imgur.com/VYbEP9k.mp4" }
+                ]
+              }
+            },
+            fullStory: [
+              { phase: "Atomhjärtats Puls", text: "Djupt under Terra-Vitas yta pulserar den stora klyvningen i en katedral av rök och matematiskt ljus. Här existerar universums ursprungliga källkod som flytande smaragdgröna dataströmmar.", img: "https://i.imgur.com/Q0hv2tx.jpeg", video: "https://i.imgur.com/5Zg6CqY.mp4" },
+              { phase: "Ytans Paradox", text: "På skorpan vilar en dödlig oas. Doften av evig eufori försätter varje sinne i en förlamande trans. Här vandrar de Muterade Väktarna, instängda i maskiner för att överleva.", img: "https://i.imgur.com/pjeBnJ1.jpeg", video: "https://i.imgur.com/xVlrSJo.mp4" },
+              { phase: "Den Sista Fyrbåken", text: "När solförmörkelsen släckte universum tände Terra-Vita sin inre sol. Det förblir det enda glödande smycket i ett nu dött och svart universum.", img: "https://i.imgur.com/T9Kdjhh.jpeg", video: "https://i.imgur.com/VYbEP9k.mp4" }
+            ]
+          }
+        ];
+
+        // --- STATE VARIABLES ---
+        let activeGenie = null;
+        let hoverMode = 'genie';
+        let gender = 'male';
+
+        // --- UTILS ---
+        function getRarityData(info) {
+            if (info?.includes('Legendary')) return { border: 'border-yellow-500/40', bg: 'bg-yellow-500 text-black', label: 'Legendary' };
+            if (info?.includes('Epic')) return { border: 'border-purple-500/40', bg: 'bg-purple-500 text-white', label: 'Epic' };
+            if (info?.includes('Rare')) return { border: 'border-blue-500/40', bg: 'bg-blue-500 text-white', label: 'Rare' };
+            if (info?.includes('Uncommon')) return { border: 'border-emerald-500/40', bg: 'bg-emerald-500 text-white', label: 'Uncommon' };
+            return { border: 'border-slate-400/40', bg: 'bg-slate-400 text-black', label: 'Common' };
+        }
+
+        // Generate stars
+        function renderStars() {
+            const container = document.getElementById('stars-container');
+            let starsHTML = '';
+            for(let i=0; i<40; i++) {
+                const top = Math.random() * 100 + '%';
+                const left = Math.random() * 100 + '%';
+                const size = Math.random() * 1.5 + 0.5 + 'px';
+                starsHTML += `<div class="absolute bg-white rounded-full opacity-10" style="top: ${top}; left: ${left}; width: ${size}; height: ${size};"></div>`;
+            }
+            container.innerHTML = starsHTML;
+        }
+
+        // Video Template
+        window.playVideo = function(id, src) {
+            const container = document.getElementById(`video-container-${id}`);
+            container.innerHTML = `<video src="${src}" controls autoplay class="w-full h-full object-cover"></video>`;
+        }
+        function createVideoHTML(src, poster, label, id) {
+            if (!src) return `<div class="w-full aspect-video rounded-3xl mb-6 border border-white/10 bg-slate-900 flex items-center justify-center"><i data-lucide="video" class="w-6 h-6"></i></div>`;
+            return `
+            <div id="video-container-${id}" class="w-full aspect-video rounded-3xl mb-6 relative bg-black overflow-hidden group border border-white/10 shadow-inner">
+                <button onclick="playVideo('${id}', '${src}')" class="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/40 hover:bg-black/60 transition-all cursor-pointer">
+                    ${poster ? `<img src="${poster}" class="absolute inset-0 w-full h-full object-cover -z-10 opacity-60" alt="Video thumb" />` : ''}
+                    <div class="w-16 h-16 rounded-full border-2 border-amber-500 flex items-center justify-center bg-amber-500/20 shadow-[0_0_20px_rgba(245,158,11,0.5)]">
+                        <i data-lucide="play" class="text-amber-500 fill-amber-500 ml-1 w-8 h-8"></i>
+                    </div>
+                    <span class="mt-4 text-[10px] font-black text-white uppercase tracking-widest">${label || 'SE SEKVEN'}</span>
+                </button>
+            </div>`;
+        }
+
+        // --- RENDER FUNCTIONS ---
+        function renderGrid() {
+            const grid = document.getElementById('hero-grid');
+            grid.innerHTML = GENIE_DATA.map(genie => {
+                const isActivePlanet = activeGenie?.id === genie.id && hoverMode === 'planet';
+                const isActiveGenie = activeGenie?.id === genie.id && hoverMode === 'genie';
+                
+                return `
+                <div class="flex flex-col items-center w-full">
+                    <button onclick="lockView('${genie.id}', 'planet')" class="w-10 h-10 mb-3 rounded-full border transition-all ${isActivePlanet ? 'border-white scale-110 shadow-lg' : 'border-white/10 bg-slate-900/40 hover:border-white/40'}">
+                        <img src="${genie.planetImg}" class="w-full h-full object-cover rounded-full" />
+                    </button>
+                    <button onclick="lockView('${genie.id}', 'genie')" class="relative w-full aspect-[3.4/4] rounded-3xl border transition-all duration-500 ${isActiveGenie ? 'border-amber-500 bg-amber-500/10 shadow-[0_0_30px_rgba(245,158,11,0.2)]' : 'border-white/10 bg-slate-900/80 hover:border-white/30'} overflow-hidden shadow-2xl">
+                        <img src="${genie.heroImages?.[gender] || genie.heroImages?.male || ''}" class="absolute inset-0 w-full h-full object-cover" />
+                        <div class="absolute inset-0 bg-gradient-to-t from-black/90 via-transparent to-transparent"></div>
+                        <div class="absolute bottom-4 left-0 right-0 px-2 text-center uppercase">
+                            <span class="text-[6px] text-amber-500 font-black">${genie.element}</span>
+                            <h3 class="text-[9px] font-black text-white italic tracking-tight">${genie.name?.[gender]?.split('(')[0] || genie.name?.male?.split('(')[0] || ''}</h3>
+                        </div>
+                    </button>
+                </div>`;
+            }).join('');
+        }
+
+        function renderDynamicArea() {
+            const container = document.getElementById('dynamic-area');
+            if (!activeGenie) {
+                container.classList.add('hidden');
+                container.classList.remove('active');
+                return;
+            }
+            container.classList.remove('hidden');
+
+            let html = `
+                <div class="absolute inset-0 z-0 opacity-20"><img src="${activeGenie.characterBg}" class="w-full h-full object-cover" /></div>
+                <div class="relative z-10 flex flex-col space-y-12">
+            `;
+
+            if (hoverMode === 'planet') {
+                html += `
+                    <div class="w-full text-left space-y-8 animate-in fade-in duration-500">
+                        <div>
+                            <span class="text-emerald-500 font-black text-[10px] uppercase tracking-[0.4em] italic">PLANETARY ARCHIVE // ${activeGenie.element}</span>
+                            <h2 class="text-5xl md:text-8xl font-black text-white italic tracking-tighter leading-none">${activeGenie.planetName}</h2>
+                        </div>
+                        
+                        ${activeGenie.fullStory ? `
+                            <div class="grid grid-cols-1 md:grid-cols-3 gap-8 mt-12">
+                                ${activeGenie.fullStory.map((item, idx) => `
+                                    <div class="bg-black/60 p-6 md:p-8 rounded-[3rem] border border-white/5 shadow-2xl backdrop-blur-md flex flex-col">
+                                        ${createVideoHTML(item.video, item.img, `FAS ${idx + 1}`, `planet-vid-${idx}`)}
+                                        <h4 class="text-2xl font-black text-emerald-500 uppercase italic mb-4 tracking-tight">${item.phase}</h4>
+                                        <p class="text-base text-slate-300 italic leading-relaxed font-light flex-grow">${item.text}</p>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        ` : `
+                            <div class="text-center py-32 bg-black/40 rounded-[4rem] border border-white/5 mt-8 shadow-inner">
+                                <i data-lucide="globe" class="text-white/10 w-24 h-24 mx-auto mb-6 animate-spin-slow"></i>
+                                <p class="text-slate-500 italic tracking-[0.3em] uppercase font-black text-sm">Arkivdata saknas för denna sektor.</p>
+                            </div>
+                        `}
+                    </div>
+                `;
+            } else {
+                // Hero Mode
+                const heroImgSrc = activeGenie.heroFullImages?.[gender] || activeGenie.heroFullImages?.male;
+                const standardImgSrc = activeGenie.heroImages?.[gender] || activeGenie.heroImages?.male;
+                const nameImgSrc = activeGenie.nameImage?.[gender] || activeGenie.nameImage?.male;
+                const vidSrc = activeGenie.battleVideo?.[gender] || activeGenie.battleVideo?.male || activeGenie.battleVideo;
+                const vidPoster = activeGenie.battleImage?.[gender] || activeGenie.battleImage?.male || activeGenie.battleImage;
+
+                html += `
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-12 items-start">
+                        <div class="w-full flex flex-col items-center">
+                            ${heroImgSrc ? `
+                                <img src="${heroImgSrc}" class="w-full max-w-[500px] relative z-10 scale-125 translate-y-12 drop-shadow-2xl" alt="Hero" />
+                            ` : `
+                                <div class="w-full max-w-[400px] aspect-square rounded-3xl border border-white/10 overflow-hidden shadow-2xl">
+                                    <img src="${standardImgSrc}" class="w-full h-full object-cover" />
+                                </div>
+                            `}
+                            ${activeGenie.lampImg ? `<img src="${activeGenie.lampImg}" class="w-48 h-48 mt-8 object-contain drop-shadow-[0_0_30px_rgba(245,158,11,0.5)]" alt="Lamp" />` : ''}
+                        </div>
+                        
+                        <div class="w-full text-left space-y-8">
+                            <div>
+                                <span class="text-amber-500 font-black text-[10px] uppercase tracking-[0.4em] italic">${activeGenie.element} // HERO ARCHIVE</span>
+                                ${nameImgSrc ? `
+                                    <img src="${nameImgSrc}" class="w-full max-w-[450px] object-contain drop-shadow-[0_0_20px_rgba(255,255,255,0.1)] mt-2 -ml-2" alt="Hero Name Image" />
+                                ` : `
+                                    <h2 class="text-5xl md:text-8xl font-black text-white italic tracking-tighter leading-none">${activeGenie.planetName}</h2>
+                                `}
+                            </div>
+                            
+                            ${createVideoHTML(vidSrc, vidPoster, 'BATTLE_SYNC_FEED', 'hero-vid')}
+                            
+                            ${activeGenie.heroStrike ? `
+                                <div class="bg-black/60 p-6 rounded-3xl border border-white/5 backdrop-blur-sm">
+                                    <div class="flex items-center gap-2 text-amber-500 font-black uppercase text-xs tracking-widest mb-2"><i data-lucide="star" class="w-4 h-4"></i> ${activeGenie.heroStrike}</div>
+                                    <p class="text-sm italic text-slate-300">"${activeGenie.strikeDesc}"</p>
+                                </div>
+                            ` : ''}
+
+                            ${activeGenie.squad && activeGenie.squad.length > 0 ? `
+                                <div class="bg-black/60 p-6 rounded-3xl border border-white/5 backdrop-blur-sm">
+                                    <div class="flex items-center gap-2 text-white/50 font-black uppercase text-xs tracking-widest mb-4 border-b border-white/10 pb-2"><i data-lucide="sword" class="w-4 h-4"></i> ALLIANCE SQUAD UNITS</div>
+                                    <div class="flex flex-wrap gap-2">
+                                        ${activeGenie.squad.map(m => `
+                                            <button onclick="openMonsterModal('${m.id}')" class="px-4 py-2 bg-white/5 rounded-xl border border-white/10 text-[10px] font-black uppercase hover:bg-white/10 transition-all italic shadow-md">${m.name}</button>
+                                        `).join('')}
+                                    </div>
+                                </div>
+                            ` : ''}
+                        </div>
+                    </div>
+                `;
+
+                // Hero Saga
+                const storyObj = activeGenie.heroStory?.[gender] || activeGenie.heroStory?.male;
+                if (storyObj) {
+                    html += `
+                        <div class="w-full pt-16 border-t border-white/10 space-y-16">
+                            <h3 class="text-4xl md:text-6xl font-black text-white italic tracking-tighter uppercase text-left">${storyObj.title}</h3>
+                            <div class="space-y-12">
+                                ${storyObj.chapters.map((chapter, idx) => `
+                                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center bg-black/40 p-8 rounded-[3.5rem] border border-white/5 shadow-2xl backdrop-blur-md">
+                                        <div class="lg:col-span-7 space-y-6 ${idx % 2 !== 0 ? 'lg:order-2' : ''} text-left">
+                                            <div class="inline-flex items-center gap-3 bg-amber-500/10 px-4 py-1 rounded-full border border-amber-500/20">
+                                                <span class="text-amber-500 font-black text-[10px] uppercase">Fas ${idx + 1}</span>
+                                                <h4 class="text-2xl md:text-3xl font-black text-white uppercase italic">${chapter.phase}</h4>
+                                            </div>
+                                            <p class="text-lg md:text-xl text-slate-300 italic leading-relaxed font-light">${chapter.text}</p>
+                                        </div>
+                                        <div class="lg:col-span-5 ${idx % 2 !== 0 ? 'lg:order-1' : ''}">
+                                            ${createVideoHTML(chapter.video, chapter.img, 'SAGA_FEED', `saga-vid-${idx}`)}
+                                        </div>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        </div>
+                    `;
+                }
+            }
+
+            // Battleboards
+            if (activeGenie.battleboards) {
+                html += `
+                    <div class="w-full pt-16 border-t border-white/10 text-left">
+                        <h3 class="text-4xl font-black text-white italic uppercase mb-8">Tillgängliga Spelplaner</h3>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+                            ${activeGenie.battleboards.map(b => `
+                                <div class="bg-black/60 p-6 rounded-[3rem] border border-white/5 shadow-xl cursor-zoom-in hover:bg-white/5 transition-colors" onclick="openMediaModal('image', '${b.img}')">
+                                    <img src="${b.img}" class="w-full aspect-video object-cover rounded-3xl mb-6 border border-white/10" />
+                                    <h4 class="text-xl font-black text-emerald-500 uppercase italic text-center tracking-tighter">${b.name}</h4>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+            }
+
+            html += `</div>`; // Close content wrapper
+            container.innerHTML = html;
+            lucide.createIcons();
+        }
+
+        // --- ACTIONS & EVENTS ---
+        function setGender(g) {
+            gender = g;
+            document.getElementById('btn-male').className = `text-[11px] font-black tracking-[0.3em] ${gender === 'male' ? 'text-amber-500' : 'text-slate-500 hover:text-slate-300'}`;
+            document.getElementById('btn-female').className = `text-[11px] font-black tracking-[0.3em] ${gender === 'female' ? 'text-amber-500' : 'text-slate-500 hover:text-slate-300'}`;
+            renderGrid();
+            if(activeGenie) triggerAreaUpdate();
+        }
+
+        window.lockView = function(genieId, mode) {
+            const targetGenie = GENIE_DATA.find(g => g.id === genieId) || GENIE_DATA.find(g => g.id === 'nature');
+            activeGenie = targetGenie;
+            hoverMode = mode;
+            renderGrid();
+            triggerAreaUpdate();
+        }
+
+        function triggerAreaUpdate() {
+            const container = document.getElementById('dynamic-area');
+            // Fade out
+            container.classList.remove('active');
+            
+            setTimeout(() => {
+                renderDynamicArea();
+                // Force reflow
+                void container.offsetWidth;
+                // Fade in
+                container.classList.add('active');
+                
+                // Scroll down smoothly
+                document.getElementById('infoRef').scrollIntoView({ behavior: 'smooth' });
+            }, 300); // Wait for fade-out transition
+        }
+
+        // --- MODALS ---
+        window.openMediaModal = function(type, src) {
+            const modal = document.getElementById('media-modal');
+            const content = document.getElementById('media-modal-content');
+            
+            if(type === 'video') {
+                content.innerHTML = `<video src="${src}" controls autoplay class="max-h-full rounded-2xl shadow-2xl border border-white/10 w-full"></video>`;
+            } else {
+                content.innerHTML = `<img src="${src}" class="max-h-[90vh] max-w-full object-contain rounded-2xl shadow-[0_0_50px_rgba(0,0,0,0.8)] border border-white/10" alt="Enlarged Scene" />`;
+            }
+            
+            modal.classList.add('active');
+            lucide.createIcons();
+        }
+
+        window.closeMediaModal = function() {
+            const modal = document.getElementById('media-modal');
+            modal.classList.remove('active');
+            setTimeout(() => {
+                document.getElementById('media-modal-content').innerHTML = ''; // Stop video playing
+            }, 300);
+        }
+
+        window.openMonsterModal = function(monsterId) {
+            if(!activeGenie || !activeGenie.squad) return;
+            const monster = activeGenie.squad.find(m => m.id === monsterId);
+            if(!monster) return;
+
+            const rData = getRarityData(monster.info);
+            const card = document.getElementById('monster-modal-card');
+            
+            // Clean dynamic classes from card
+            card.className = `relative w-full max-w-5xl bg-slate-950 border-2 rounded-[3rem] shadow-[0_30px_60px_rgba(0,0,0,0.8)] flex flex-col md:flex-row overflow-hidden max-h-[90vh] overflow-y-auto modal-content ${rData.border}`;
+
+            let html = `
+                ${monster.actionImg ? `
+                    <div class="absolute inset-0 z-0 pointer-events-none">
+                        <img src="${monster.actionImg}" alt="Battle Scene" class="w-full h-full object-cover opacity-30 mix-blend-lighten" />
+                        <div class="absolute inset-0 bg-gradient-to-r from-black/50 via-black/80 to-slate-950"></div>
+                    </div>
+                ` : ''}
+                <button onclick="closeMonsterModal()" class="absolute top-6 right-6 text-white/50 z-40 bg-black/50 p-2 rounded-full hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+                
+                <div class="flex flex-col md:flex-row gap-8 w-full p-8 md:p-12 relative z-10">
+                    <div class="w-full md:w-2/5 flex flex-col items-center justify-center">
+                        <img src="${monster.img || (activeGenie.heroImages?.[gender])}" 
+                             class="w-full max-w-[320px] h-auto object-contain drop-shadow-[0_20px_40px_rgba(0,0,0,0.8)] scale-110 cursor-zoom-in hover:scale-[1.15] transition-transform duration-300" 
+                             alt="${monster.name}" 
+                             onclick="openMediaModal('image', '${monster.actionImg || monster.img}')" />
+                        <span class="mt-8 px-5 py-2 rounded-full text-[10px] font-black uppercase tracking-widest ${rData.bg}">${rData.label} UNIT</span>
+                    </div>
+                    <div class="w-full md:w-3/5 space-y-6 text-left flex flex-col justify-center">
+                        <h4 class="text-4xl md:text-5xl font-black text-white uppercase italic tracking-tighter leading-none">${monster.name}</h4>
+                        <p class="text-sm md:text-base text-slate-400 italic">"${monster.info}"</p>
+                        ${monster.desc ? `<div class="bg-black/60 p-5 rounded-2xl border border-white/10 text-slate-200 italic leading-relaxed backdrop-blur-sm">${monster.desc}</div>` : ''}
+                        
+                        <div class="bg-amber-500/10 p-5 rounded-2xl border border-amber-500/30 backdrop-blur-sm shadow-xl">
+                            <div class="flex items-center gap-2 mb-2 text-amber-500 font-black uppercase text-xs tracking-widest"><i data-lucide="sword" class="w-4 h-4"></i> ${monster.abilityName}</div>
+                            <p class="text-sm italic text-amber-100/90 leading-relaxed">"${monster.abilityDesc}"</p>
+                        </div>
+                        
+                        ${monster.synergy ? `
+                            <div class="bg-emerald-500/10 p-5 rounded-2xl border border-emerald-500/30 backdrop-blur-sm shadow-xl">
+                                <div class="flex items-center gap-2 mb-2 text-emerald-400 font-black uppercase text-xs tracking-widest"><i data-lucide="zap" class="w-4 h-4"></i> Ande-Synergi</div>
+                                <p class="text-sm italic text-emerald-100/90 leading-relaxed">"${monster.synergy}"</p>
+                            </div>
+                        ` : ''}
+                    </div>
+                </div>
+            `;
+            
+            card.innerHTML = html;
+            document.getElementById('monster-modal').classList.add('active');
+            lucide.createIcons();
+        }
+
+        window.closeMonsterModal = function() {
+            document.getElementById('monster-modal').classList.remove('active');
+        }
+
+        // --- INIT ---
+        window.onload = function() {
+            renderStars();
+            renderGrid();
+            lucide.createIcons();
+        }
+    </script>
 </body>
 </html>
